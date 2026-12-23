@@ -249,8 +249,20 @@ pub fn draw_right_panel(
             }
 
             if player.main_quest.ai_revealed && row + 2 < map_h - 3 {
-                let enemy_txt = match (is_hz, lang == Lang::En) { (true, true) => "Enemy: Void Cult (Fanatics)", (true, false) => "Враг: Культ Бездны (Фанатики)", (false, true) => "Enemy: Ancient AI (6th Faction)", (false, false) => "Враг: Древний ИИ (6-я фракция)" };
-                canvas.draw_text(rx, row, enemy_txt, Color::Red);
+                let (enemy_txt, enemy_col) = if player.main_quest.ai_allied {
+                    (if lang == Lang::En { "Ally: Ancient AI (Subjugated)" } else { "Союзник: Древний ИИ (Подчинён)" }, Color::Green)
+                } else if player.main_quest.completed {
+                    (if lang == Lang::En { "Threat: Neutralized" } else { "Угроза: Устранена" }, Color::Green)
+                } else {
+                    let t = match (is_hz, lang == Lang::En) {
+                        (true, true) => "Enemy: Void Cult (Fanatics)",
+                        (true, false) => "Враг: Культ Бездны (Фанатики)",
+                        (false, true) => "Enemy: Ancient AI (6th Faction)",
+                        (false, false) => "Враг: Древний ИИ (6-я фракция)",
+                    };
+                    (t, Color::Red)
+                };
+                canvas.draw_text(rx, row, enemy_txt, enemy_col);
                 row += 2;
             }
 
@@ -363,15 +375,22 @@ pub fn draw_right_panel(
             let pir_col = if player.sys_pirates > 0 { Color::Yellow } else { Color::Green };
             canvas.draw_text(rx, 18, &if lang == Lang::En { format!("Sector Pirates: {} ships", player.sys_pirates) } else { format!("Пираты сектора: {} кор.", player.sys_pirates) }, pir_col);
 
-            let anom_col = if player.sys_ai > 0 { Color::Red } else { Color::DarkGreen };
-            let anom_lbl = if player.main_quest.ai_revealed {
-                if player.main_quest.scenario == StoryScenario::EventHorizon {
-                    if lang == Lang::En { "Anomalous Threat: Void Cult" } else { "Аномальная угроза: Культ Бездны" }
-                } else {
-                    if lang == Lang::En { "Anomalous Threat: Ancient AI" } else { "Аномальная угроза: Древний ИИ" }
-                }
+            let (anom_lbl, anom_col) = if player.main_quest.ai_allied {
+                (if lang == Lang::En { "AI Status: Subjugated (Allied)" } else { "Статус ИИ: Подчинён (Союзник)" }, Color::Green)
+            } else if player.main_quest.completed {
+                (if lang == Lang::En { "Anomalous Threat: Neutralized" } else { "Аномальная угроза: Устранена" }, Color::Green)
             } else {
-                if lang == Lang::En { "Anomalous Threat: ???" } else { "Аномальная угроза: ???" }
+                let col = if player.sys_ai > 0 { Color::Red } else { Color::DarkGreen };
+                let lbl = if player.main_quest.ai_revealed {
+                    if player.main_quest.scenario == StoryScenario::EventHorizon {
+                        if lang == Lang::En { "Anomalous Threat: Void Cult" } else { "Аномальная угроза: Культ Бездны" }
+                    } else {
+                        if lang == Lang::En { "Anomalous Threat: Ancient AI" } else { "Аномальная угроза: Древний ИИ" }
+                    }
+                } else {
+                    if lang == Lang::En { "Anomalous Threat: ???" } else { "Аномальная угроза: ???" }
+                };
+                (lbl, col)
             };
             canvas.draw_text(rx, 19, anom_lbl, anom_col);
         }

@@ -73,6 +73,7 @@ pub struct MainQuestState {
     pub guardian_defeated: bool,
     pub ai_revealed: bool,
     pub completed: bool,
+    pub ai_allied: bool,
 }
 
 impl MainQuestState {
@@ -244,6 +245,7 @@ impl PlayerState {
                 guardian_defeated: false,
                 ai_revealed: false,
                 completed: false,
+                ai_allied: false,
             },
             contracts: Vec::new(),
             notes: match (scenario, is_en) {

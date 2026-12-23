@@ -139,12 +139,14 @@ lines.push(format!(
         }
     }
     lines.push(format!(
-        "QUEST={},{},{},{},{}",
+        "QUEST={},{},{},{},{},{},{}",
         player.main_quest.stage,
         player.main_quest.keys_count(),
         if player.main_quest.ai_revealed { 1 } else { 0 },
         if player.main_quest.completed { 1 } else { 0 },
-        keys_mask
+        keys_mask,
+        if player.main_quest.ai_allied { 1 } else { 0 },
+        if player.main_quest.guardian_defeated { 1 } else { 0 }
     ));
     lines.push(format!(
         "REP={},{},{},{},{}",
@@ -303,6 +305,9 @@ if p.len() >= 10 {
                 }
                 player.main_quest.ai_revealed = p[2] == 1;
                 player.main_quest.completed = p[3] == 1;
+                if p.len() >= 6 { player.main_quest.ai_allied = p[5] == 1; }
+                if p.len() >= 7 { player.main_quest.guardian_defeated = p[6] == 1; }
+                if player.main_quest.completed { player.main_quest.guardian_defeated = true; }
                 if player.main_quest.stage >= 2 {
                     player.main_quest.ship_repaired = true;
                     player.main_quest.brain_scanned = true;
@@ -626,6 +631,8 @@ pub fn apply_ending_choice(choice: u8, player: &mut PlayerState, log: &mut Vec<S
         }
         2 => {
             player.main_quest.completed = true;
+            player.main_quest.ai_allied = true;
+            player.sys_ai = 0;
             player.ship.credits += 500;
             player.hero.strength = (player.hero.strength + 2).min(15);
             player.hero.endurance = (player.hero.endurance + 2).min(15);

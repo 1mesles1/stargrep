@@ -283,7 +283,7 @@ ScreenMode::GameOver => {
                     continue;
                 }
 
-                if matches!(key.code, KeyCode::Char('u') | KeyCode::Char('U') | KeyCode::Char('г') | KeyCode::Char('Г')) && !menu_open && !intro_open {
+                if matches!(key.code, KeyCode::Char('u') | KeyCode::Char('U') | KeyCode::Char('г') | KeyCode::Char('Г')) && !menu_open && !intro_open && !matches!(mode, ScreenMode::GalaxyMap { search_active: true, .. }) {
                     levelup_open = true;
                     continue;
                 }
@@ -566,17 +566,15 @@ fn handle_mode_input(
                         let (px, py) = planet_screen_pos(p.orbit_radius, p.angle_deg, sx, sy);
                         (((player.ship.x - px).pow(2) + (player.ship.y - py).pow(2)) as f32).sqrt() < 7.0
                     }) {
-                        if sys.is_citadel {
+                        if sys.is_citadel && !player.main_quest.completed {
                             if !player.main_quest.guardian_defeated {
                                 log.push("Орбита заблокирована! Сначала уничтожьте Крейсер-страж!".to_string());
-                            } else if !player.main_quest.completed {
+                            } else {
                                 log.push("Высадка в Ядро «Колыбели»! Путь преграждает Аватар ИИ!".to_string());
                                 let battle = CombatState::new_final_boss(galaxy.seed, player.main_quest.scenario == StoryScenario::EventHorizon);
                                 let prev = std::mem::replace(mode, ScreenMode::System);
                                 sound::beep(opts.sound_enabled);
-                    *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };
-                            } else {
-                                log.push("Ядро «Колыбели» деактивировано. Внутри пусто.".to_string());
+                                *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };
                             }
                         } else if player.race_quests.colony == Some((sys.id, idx)) {
                             let plan = p.generate_colony_plan(map_w, map_h, player.race_quests.colony_trees);
@@ -640,7 +638,7 @@ fn handle_mode_input(
                         return;
                     }
                 }
-                if sys.is_citadel && !player.main_quest.guardian_defeated {
+                if sys.is_citadel && !player.main_quest.guardian_defeated && !player.main_quest.completed {
                     let battle = CombatState::new_citadel_guardian(rng.next_u64(), player.main_quest.scenario == StoryScenario::EventHorizon);
                     let prev = std::mem::replace(mode, ScreenMode::System);
                     sound::beep(opts.sound_enabled);
@@ -654,8 +652,10 @@ fn handle_mode_input(
                     let prev = std::mem::replace(mode, ScreenMode::System);
                     sound::beep(opts.sound_enabled);
                     *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };
-                } else if (player.sys_pirates > 0 || player.sys_ai > 0) && rng.chance(4) {
-                    let force_ai = if player.sys_pirates == 0 {
+                } else if (player.sys_pirates > 0 || (!player.main_quest.ai_allied && player.sys_ai > 0)) && rng.chance(4) {
+                    let force_ai = if player.main_quest.ai_allied {
+                        false
+                    } else if player.sys_pirates == 0 {
                         true
                     } else if player.sys_ai == 0 {
                         false
