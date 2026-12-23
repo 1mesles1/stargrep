@@ -55,7 +55,8 @@
 ## Сборка и запуск
 Требуется установленный компилятор Rust (cargo).
 ```bash
-git clone https://github.com/1mesles1/stargrep.git
+git clone https://https://github.com.git
+/1mesles1/stargrep.git
 cd stargrep
 cargo build --release
 ./target/release/stargrep
@@ -64,7 +65,8 @@ cargo build --release
 
 ### Установка (Arch Linux)
 ```bash
-git clone https://github.com/1mesles1/stargrep
+git clone https://https://github.com.git
+/1mesles1/stargrep
 cd stargrep
 makepkg -si
 ```
