@@ -152,7 +152,7 @@ lines.push(format!(
         player.reputation[3], player.reputation[4]
     ));
 
-    let suit_idx = player.hero_gear.suit.and_then(|s| SuitKind::all().iter().position(|x| *x == s)).map(|i| i as i32).unwrap_or(-1);
+    let suit_idx = match player.hero_gear.suit { Some(SuitKind::AncientScale) => 3, Some(s) => SuitKind::all().iter().position(|x| *x == s).map(|i| i as i32).unwrap_or(-1), None => -1 };
     let encode_hand = |h: Option<HandItem>| -> (i32, i32) {
         match h {
             None => (0, -1),
@@ -164,8 +164,8 @@ lines.push(format!(
     let (rh_t, rh_i) = encode_hand(player.hero_gear.right_hand);
     let rw_i = player.rover_gear.weapon.and_then(|w| RoverWeaponKind::all().iter().position(|x| *x == w)).map(|i| i as i32).unwrap_or(-1);
     let rs_i = player.rover_gear.shield.and_then(|s| RoverShieldKind::all().iter().position(|x| *x == s)).map(|i| i as i32).unwrap_or(-1);
-    let sw_i = player.ship_gear.weapon.and_then(|w| ShipWeaponKind::all().iter().position(|x| *x == w)).map(|i| i as i32).unwrap_or(-1);
-    let ss_i = player.ship_gear.shield.and_then(|s| ShipShieldKind::all().iter().position(|x| *x == s)).map(|i| i as i32).unwrap_or(-1);
+    let sw_i = match player.ship_gear.weapon { Some(ShipWeaponKind::Singularity) => 5, Some(w) => ShipWeaponKind::all().iter().position(|x| *x == w).map(|i| i as i32).unwrap_or(-1), None => -1 };
+    let ss_i = match player.ship_gear.shield { Some(ShipShieldKind::TerraAegis) => 3, Some(s) => ShipShieldKind::all().iter().position(|x| *x == s).map(|i| i as i32).unwrap_or(-1), None => -1 };
     let ms_i = player.ship_gear.missile_type.and_then(|m| MissileKind::all().iter().position(|x| *x == m)).map(|i| i as i32).unwrap_or(-1);
 
     lines.push(format!(
@@ -316,7 +316,7 @@ if p.len() >= 10 {
         } else if let Some(v) = line.strip_prefix("GEAR=") {
             let p: Vec<i32> = v.split(',').filter_map(|s| s.parse().ok()).collect();
             if p.len() == 11 {
-                player.hero_gear.suit = if p[0] >= 0 { SuitKind::all().get(p[0] as usize).copied() } else { None };
+                player.hero_gear.suit = if p[0] == 3 { Some(SuitKind::AncientScale) } else if p[0] >= 0 { SuitKind::all().get(p[0] as usize).copied() } else { None };
                 let decode_hand = |t: i32, idx: i32| -> Option<HandItem> {
                     match t {
                         1 => HeroWeaponKind::all().get(idx as usize).copied().map(HandItem::Weapon),
@@ -328,8 +328,8 @@ if p.len() >= 10 {
                 player.hero_gear.right_hand = decode_hand(p[3], p[4]);
                 player.rover_gear.weapon = if p[5] >= 0 { RoverWeaponKind::all().get(p[5] as usize).copied() } else { None };
                 player.rover_gear.shield = if p[6] >= 0 { RoverShieldKind::all().get(p[6] as usize).copied() } else { None };
-                player.ship_gear.weapon = if p[7] >= 0 { ShipWeaponKind::all().get(p[7] as usize).copied() } else { None };
-                player.ship_gear.shield = if p[8] >= 0 { ShipShieldKind::all().get(p[8] as usize).copied() } else { None };
+                player.ship_gear.weapon = if p[7] == 5 { Some(ShipWeaponKind::Singularity) } else if p[7] >= 0 { ShipWeaponKind::all().get(p[7] as usize).copied() } else { None };
+                player.ship_gear.shield = if p[8] == 3 { Some(ShipShieldKind::TerraAegis) } else if p[8] >= 0 { ShipShieldKind::all().get(p[8] as usize).copied() } else { None };
                 player.ship_gear.missile_type = if p[9] >= 0 { MissileKind::all().get(p[9] as usize).copied() } else { None };
                 player.ship_gear.missile_count = p[10].clamp(0, 3) as u8;
             }

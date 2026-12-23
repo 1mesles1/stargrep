@@ -54,8 +54,14 @@ pub fn draw_right_panel(
                 hull_col,
             );
             let none_s = if lang == Lang::En { "None" } else { "Нет" };
-            let s_wpn = player.ship_gear.weapon.map(|w| format!("{} ({})", w.stats_lang(lang).0, w.stats_lang(lang).1)).unwrap_or_else(|| none_s.to_string());
-            let s_shd = player.ship_gear.shield.map(|s| format!("{} ({})", s.stats_lang(lang).0, s.stats_lang(lang).1)).unwrap_or_else(|| none_s.to_string());
+            let s_wpn = player.ship_gear.weapon.map(|w| {
+                let star = if w == crate::equipment::ShipWeaponKind::Singularity { "★ " } else { "" };
+                format!("{}{} ({})", star, w.stats_lang(lang).0, w.stats_lang(lang).1)
+            }).unwrap_or_else(|| none_s.to_string());
+            let s_shd = player.ship_gear.shield.map(|s| {
+                let star = if s == crate::equipment::ShipShieldKind::TerraAegis { "★ " } else { "" };
+                format!("{}{} ({})", star, s.stats_lang(lang).0, s.stats_lang(lang).1)
+            }).unwrap_or_else(|| none_s.to_string());
             canvas.draw_text_clipped(rx, 6, text_w, &if lang == Lang::En { format!("Weapon: {}", s_wpn) } else { format!("Орудие: {}", s_wpn) }, Color::Cyan);
             canvas.draw_text_clipped(rx, 7, text_w, &if lang == Lang::En { format!("Shield: {}", s_shd) } else { format!("Щит: {}", s_shd) }, Color::Cyan);
 
@@ -71,8 +77,9 @@ pub fn draw_right_panel(
             canvas.draw_text(rx, 11, if lang == Lang::En { "── PILOT & GEAR ───────────────────────────" } else { "── ПИЛОТ И СНАРЯЖЕНИЕ ─────────────────────" }, Color::DarkGrey);
             canvas.draw_text(rx, 12, &if lang == Lang::En { format!("HP: {}/{}  STR:{} END:{} REA:{} PSI:{}", player.hero.health, player.hero.max_health, player.hero.strength, player.hero.endurance, player.hero.reaction, player.hero.psi) } else { format!("Здор: {}/{}  Сил:{} Вын:{} Реак:{} Пси:{}", player.hero.health, player.hero.max_health, player.hero.strength, player.hero.endurance, player.hero.reaction, player.hero.psi) }, Color::Green);
             let no_suit = if lang == Lang::En { "No suit" } else { "Без скафандра" };
+            let suit_star = if player.hero_gear.suit == Some(crate::equipment::SuitKind::AncientScale) { "★ " } else { "" };
             let suit_name = player.hero_gear.suit.map(|s| s.stats_lang(lang).0).unwrap_or(no_suit);
-            canvas.draw_text_clipped(rx, 13, text_w, &if lang == Lang::En { format!("Armor: {} (Total Def: {})", suit_name, player.hero_gear.total_defense()) } else { format!("Броня: {} (Общ. защ: {})", suit_name, player.hero_gear.total_defense()) }, Color::White);
+            canvas.draw_text_clipped(rx, 13, text_w, &if lang == Lang::En { format!("Armor: {}{} (Total Def: {})", suit_star, suit_name, player.hero_gear.total_defense()) } else { format!("Броня: {}{} (Общ. защ: {})", suit_star, suit_name, player.hero_gear.total_defense()) }, Color::White);
 
             let empty_h = if lang == Lang::En { "Empty".to_string() } else { "Пусто".to_string() };
             let fmt_slot = |item: Option<crate::equipment::HandItem>| -> String {
@@ -102,15 +109,6 @@ pub fn draw_right_panel(
             canvas.draw_text_clipped(rx, 17, text_w, &full_mod, if player.hero.stat_points > 0 { Color::Yellow } else { Color::Magenta });
 
             let mut relics: Vec<String> = Vec::new();
-            if player.ship_gear.weapon == Some(crate::equipment::ShipWeaponKind::Singularity) {
-                relics.push(if lang == Lang::En { "★ Singularity Cannon [Ship | Locked]".to_string() } else { "★ Пушка «Сингулярность» [Корабль | Несмен.]".to_string() });
-            }
-            if player.ship_gear.shield == Some(crate::equipment::ShipShieldKind::TerraAegis) {
-                relics.push(if lang == Lang::En { "★ Terra Aegis 25% [Ship | Locked]".to_string() } else { "★ Щит «Эгида Терры» 25% [Корабль | Несмен.]".to_string() });
-            }
-            if player.hero_gear.suit == Some(crate::equipment::SuitKind::AncientScale) {
-                relics.push(if lang == Lang::En { "★ Wyrm Scale +5HP/t [Suit | Locked]".to_string() } else { "★ Чешуя Ящера +5HP/ход [Броня | Несмен.]".to_string() });
-            }
             if player.race_quests.has_terraformer {
                 relics.push(if lang == Lang::En { "★ Geo-Incubator -> [T] on barren planet".to_string() } else { "★ Гео-инкубатор -> [T] на мёртвой планете".to_string() });
             } else if player.race_quests.colony.is_some() {
@@ -124,27 +122,28 @@ pub fn draw_right_panel(
                 relics.push(if lang == Lang::En { format!("★ Void Psi-Beacon -> [T] in space ({})", cd_txt) } else { format!("★ Пси-маяк Бездны -> [T] в космосе ({})", cd_txt) });
             }
 
-            let mut cur_y = 19;
+            let mut cur_y = 18;
             if !relics.is_empty() {
                 canvas.draw_text(rx, cur_y, if lang == Lang::En { "── UNIQUE RELICS ──────────────────────────" } else { "── УНИКАЛЬНЫЕ РЕЛИКВИИ ────────────────────" }, Color::Yellow);
                 cur_y += 1;
                 for r_line in relics {
-                    if cur_y >= map_h - 4 { break; }
+                    if cur_y >= map_h - 3 { break; }
                     canvas.draw_text_clipped(rx, cur_y, text_w, &r_line, Color::Cyan);
                     cur_y += 1;
                 }
             }
 
-            if cur_y < map_h - 3 {
+            if cur_y < map_h - 2 {
                 canvas.draw_text(rx, cur_y, if lang == Lang::En { "── SYSTEM PLANETS ─────────────────────────" } else { "── ПЛАНЕТЫ СИСТЕМЫ ────────────────────────" }, Color::DarkGrey);
                 cur_y += 1;
                 for (idx, p) in sys.planets.iter().enumerate() {
-                    if cur_y + idx >= map_h - 2 { break; }
+                    if cur_y + idx >= map_h - 1 { break; }
                     let kind_txt = if p.inhabited { if lang == Lang::En { "City" } else { "Город" } } else if lang == Lang::En { "Barren" } else { "Необитаема" };
                     let p_col = if p.inhabited { Color::Green } else { Color::Grey };
-                    canvas.draw_text(rx, cur_y + idx, &format!("• {} [{}]", p.name, kind_txt), p_col);
+                    canvas.draw_text_clipped(rx, cur_y + idx, text_w, &format!("• {} [{}]", p.name, kind_txt), p_col);
                 }
             }
+
         }
 
         RightTab::MainQuest => {

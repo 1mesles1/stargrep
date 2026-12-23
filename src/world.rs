@@ -442,7 +442,7 @@ impl Galaxy {
                     main_races[(sys_rng.next_u64() as usize) % main_races.len()]
                 };
                 let p_count = sys_rng.range(1, 5) as usize;
-                let inh = if r == Race::AncientAI { 0 } else { sys_rng.range(0, 2) as usize };
+                let inh = if r == Race::AncientAI { 0 } else if r == Race::Cyborgs { sys_rng.range(1, 2) as usize } else { sys_rng.range(0, 2) as usize };
                 let threat = if r == Race::AncientAI { 3 } else { sys_rng.range(0, 2) as u8 };
                 (r, p_count, inh, threat)
             };
