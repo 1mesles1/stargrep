@@ -1,0 +1,13 @@
+# Rust build artifacts
+/target/
+**/*.rs.bk
+
+# Arch Linux makepkg artifacts
+/pkg/
+/src_pkg/
+*.pkg.tar.zst
+*.pkg.tar.xz
+*.tar.gz
+
+# Game save file
+stargrep_save.txt

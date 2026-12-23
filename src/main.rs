@@ -1,0 +1,602 @@
+mod canvas;
+mod city_actions;
+mod combat;
+mod equipment;
+mod player;
+mod render_views;
+mod save;
+mod surface;
+mod ui;
+mod world;
+mod contracts;
+
+use std::io::stdout;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use crossterm::{
+    cursor::{Hide, Show},
+    event::{poll, read, Event, KeyCode, KeyEventKind},
+    execute,
+    style::Color,
+    terminal::{disable_raw_mode, enable_raw_mode, size, EnterAlternateScreen, LeaveAlternateScreen},
+};
+use canvas::Canvas;
+use city_actions::{BuildingActionResult, BuildingMenu};
+use combat::{CombatOutcome, CombatState};
+use player::{PlayerState, RightTab};
+use render_views::{draw_city_view, draw_galaxy_view, draw_system_view, find_nearest_system, galaxy_star_pos, planet_screen_pos, system_matches_query};
+use save::{apply_ending_choice, draw_ending_choice, draw_main_menu, load_game, save_game};
+use ui::{draw_bottom_panel, draw_right_panel, BOTTOM_PANEL_H, RIGHT_PANEL_W};
+use world::{BuildingKind, CityPlan, Galaxy};
+use contracts::ContractKind;
+use surface::{SurfacePlan, SurfaceStepResult};
+
+const MIN_COLS: usize = 100;
+const MIN_ROWS: usize = 28;
+
+enum ScreenMode {
+    System,
+    GalaxyMap {
+        cursor_x: i32,
+        cursor_y: i32,
+        search_query: String,
+        search_active: bool,
+    },
+    City {
+        planet_idx: usize,
+        px: usize,
+        py: usize,
+        plan: CityPlan,
+        active_building: Option<BuildingMenu>,
+    },
+    Surface(SurfacePlan),
+    Combat {
+        battle: CombatState,
+        return_to: Box<ScreenMode>,
+    },
+    EndingChoice,
+}
+
+fn new_seed() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() ^ (d.subsec_nanos() as u64))
+        .unwrap_or(42_007)
+}
+
+fn main() -> std::io::Result<()> {
+    let mut stdout = stdout();
+    enable_raw_mode()?;
+    execute!(stdout, EnterAlternateScreen, Hide)?;
+
+    let (init_cols, init_rows) = size()?;
+    let mut canvas = Canvas::new(init_cols as usize, init_rows as usize);
+
+    let mut galaxy = Galaxy::generate(new_seed());
+    let mut player = PlayerState::new(0, &galaxy);
+    let mut mode = ScreenMode::System;
+    let mut menu_open = true;
+    let mut is_start_screen = true;
+    let mut menu_status = String::new();
+    let mut turn: u32 = 1;
+    let mut log_messages = vec![
+        format!("Галактика сгенерирована (зерно: {}). Систем: 120.", galaxy.seed),
+        "Аварийный протокол: корпус поврежден (32%), память стерта.".to_string(),
+        "Подлетите к обитаемой планете [Зеленая] и нажмите [E] для посадки.".to_string(),
+    ];
+
+    loop {
+        let (cols_u16, rows_u16) = size()?;
+        let cols = cols_u16 as usize;
+        let rows = rows_u16 as usize;
+        canvas.resize(cols, rows);
+        canvas.clear();
+
+        if cols < MIN_COLS || rows < MIN_ROWS {
+            canvas.draw_box(0, 0, cols, rows, "ОШИБКА РАЗРЕШЕНИЯ", Color::Red);
+            canvas.draw_text(2, 2, &format!("Экран {}x{}, нужно минимум {}x{}", cols, rows, MIN_COLS, MIN_ROWS), Color::Yellow);
+            canvas.render(&mut stdout)?;
+            if poll(Duration::from_millis(50))? {
+                if let Event::Key(k) = read()? {
+                    if k.kind == KeyEventKind::Press && matches!(k.code, KeyCode::Char('q') | KeyCode::Char('й') | KeyCode::Esc) {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+
+        let map_w = cols - RIGHT_PANEL_W;
+        let map_h = rows - BOTTOM_PANEL_H;
+        let map_pix_w = map_w as i32;
+        let map_pix_h = (map_h * 2) as i32;
+
+        if is_start_screen {
+            draw_main_menu(&mut canvas, cols, rows, true, &menu_status);
+        } else {
+            let sys = &galaxy.systems[player.ship.system_id];
+            let hint = match &mut mode {
+                ScreenMode::System => {
+                    player.ship.x = player.ship.x.clamp(4, map_pix_w - 4);
+                    player.ship.y = player.ship.y.clamp(4, map_pix_h - 4);
+                    draw_system_view(&mut canvas, map_w, map_h, &player, &galaxy);
+                    "[WASD] Полет | [E] Посадка | [M] Карта | [Tab/1-5] Вкладки | [Esc] Меню"
+                }
+                ScreenMode::GalaxyMap { cursor_x, cursor_y, search_query, search_active } => {
+    *cursor_x = (*cursor_x).clamp(3, map_pix_w - 4);
+    *cursor_y = (*cursor_y).clamp(4, map_pix_h - 5);
+    draw_galaxy_view(&mut canvas, map_w, map_h, *cursor_x, *cursor_y, search_query, *search_active, &player, &galaxy);
+    if *search_active {
+        "Введите имя звезды/планеты | [Enter] Перейти к найденной | [Esc] Отмена поиска"
+    } else {
+        "[WASD] Крестик | [/] Поиск | [Enter] Прыжок | [Q / M] В систему"
+    }
+}
+
+                ScreenMode::City { planet_idx, px, py, plan, active_building } => {
+    *px = (*px).clamp(2, map_w.saturating_sub(3));
+    *py = (*py).clamp(2, map_h.saturating_sub(3));
+    let p_name = &sys.planets[*planet_idx].name;
+    draw_city_view(&mut canvas, map_w, map_h, p_name, *px, *py, plan, active_building, &player, &galaxy);
+    if active_building.is_some() {
+        "[1-6] Выбрать | [R] Обновить | [Q] Выйти из здания | [Esc] Меню"
+    } else {
+        "[WASD] Идти | [E] Войти в здание | [Q] Взлететь (у Космопорта) | [Esc] Меню"
+    }
+}
+                ScreenMode::Surface(surf) => {
+                    surf.draw(&mut canvas, map_w, map_h);
+                    "[WASD] Ехать | [E] Добыть | [Q] На корабль | ♦ Топл * Руда Ω Руины ? Аном # Груз"
+                }
+ScreenMode::EndingChoice => {
+    draw_ending_choice(&mut canvas, map_w, map_h);
+    "[1] Уничтожить Ядро | [2] Перехватить управление | [3] Скачать чертежи и уйти"
+}
+                ScreenMode::Combat { battle, .. } => {
+                    battle.draw(&mut canvas, map_w, map_h, &player);
+                    "[1] Залп | [2] Прицельно | [3] Спецприем / Ракета | [4] Отступить"
+                }
+            };
+
+            draw_right_panel(&mut canvas, map_w, map_h, turn, &player, &galaxy, cols, rows);
+            draw_bottom_panel(&mut canvas, map_h, cols, rows, &log_messages, hint);
+
+            if menu_open {
+                draw_main_menu(&mut canvas, cols, rows, false, &menu_status);
+            }
+        }
+        canvas.render(&mut stdout)?;
+
+        if poll(Duration::from_millis(50))? {
+            if let Event::Key(key) = read()? {
+                if key.kind != KeyEventKind::Press { continue; }
+
+                if menu_open {
+                    match key.code {
+                        KeyCode::Char('1') => {
+                            galaxy = Galaxy::generate(new_seed());
+                            player = PlayerState::new(0, &galaxy);
+                            mode = ScreenMode::System;
+                            turn = 1;
+                            menu_open = false;
+                            is_start_screen = false;
+                            menu_status.clear();
+                            log_messages = vec![
+                                format!("Новая галактика (зерно: {}). Систем: 120.", galaxy.seed),
+                                "Аварийный протокол: корпус поврежден (32%), память стерта.".to_string(),
+                            ];
+                        }
+                        KeyCode::Char('2') => match load_game() {
+                            Ok((g, p, t)) => {
+                                galaxy = g;
+                                player = p;
+                                turn = t;
+                                mode = ScreenMode::System;
+                                menu_open = false;
+                                is_start_screen = false;
+                                menu_status.clear();
+                                log_messages.push(format!("Игра загружена (зерно: {}, ход: {}).", galaxy.seed, turn));
+                            }
+                            Err(e) => menu_status = e,
+                        },
+                        KeyCode::Char('3') if !is_start_screen => match save_game(&galaxy, &player, turn) {
+                            Ok(()) => {
+                                menu_status = "Игра успешно сохранена!".to_string();
+                                log_messages.push("Прогресс сохранен в файл stargrep_save.txt.".to_string());
+                            }
+                            Err(e) => menu_status = e,
+                        },
+                        KeyCode::Char('4') => break,
+                        KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Char('й') | KeyCode::Char('Й') if !is_start_screen => {
+                            menu_open = false;
+                            menu_status.clear();
+                        }
+                        _ => {}
+                    }
+                    continue;
+                }
+
+                let typing_search = matches!(mode, ScreenMode::GalaxyMap { search_active: true, .. });
+                if typing_search {
+                    handle_mode_input(key.code, &mut mode, &mut player, &galaxy, &mut turn, &mut log_messages, map_w, map_h);
+                    continue;
+                }
+
+                let block_tabs = matches!(mode, ScreenMode::City { active_building: Some(_), .. } | ScreenMode::Combat { .. } | ScreenMode::EndingChoice);
+                match key.code {
+                    KeyCode::Esc => {
+                        menu_open = true;
+                        menu_status.clear();
+                    }
+                    KeyCode::Tab => player.active_tab = player.active_tab.next(),
+                    KeyCode::Char('1') if !block_tabs => player.active_tab = RightTab::Main,
+                    KeyCode::Char('2') if !block_tabs => player.active_tab = RightTab::MainQuest,
+                    KeyCode::Char('3') if !block_tabs => player.active_tab = RightTab::Contracts,
+                    KeyCode::Char('4') if !block_tabs => player.active_tab = RightTab::Notes,
+                    KeyCode::Char('5') if !block_tabs => player.active_tab = RightTab::Factions,
+                    KeyCode::Char('6') if !block_tabs => {}
+                    _ => handle_mode_input(key.code, &mut mode, &mut player, &galaxy, &mut turn, &mut log_messages, map_w, map_h),
+                }
+
+            }
+        }
+    }
+
+    execute!(stdout, Show, LeaveAlternateScreen)?;
+    disable_raw_mode()?;
+    Ok(())
+}
+
+
+fn handle_mode_input(
+    code: KeyCode,
+    mode: &mut ScreenMode,
+    player: &mut PlayerState,
+    galaxy: &Galaxy,
+    turn: &mut u32,
+    log: &mut Vec<String>,
+    map_w: usize,
+    map_h: usize,
+) {
+    let sys = &galaxy.systems[player.ship.system_id];
+    match mode {
+        ScreenMode::System => {
+            let mut moved = false;
+            match code {
+                KeyCode::Up | KeyCode::Char('w') | KeyCode::Char('ц') => { player.ship.y -= 2; moved = true; }
+                KeyCode::Down | KeyCode::Char('s') | KeyCode::Char('ы') => { player.ship.y += 2; moved = true; }
+                KeyCode::Left | KeyCode::Char('a') | KeyCode::Char('ф') => { player.ship.x -= 2; moved = true; }
+                KeyCode::Right | KeyCode::Char('d') | KeyCode::Char('в') => { player.ship.x += 2; moved = true; }
+                KeyCode::Char('t') | KeyCode::Char('T') | KeyCode::Char('е') | KeyCode::Char('Е') => {
+                    if !player.race_quests.has_psi_beacon {
+                        log.push("Нет Пси-маяка Бездны (награда Псиоников при 100 реп.).".to_string());
+                    } else if *turn < player.race_quests.teleport_last_turn + 50 && player.race_quests.teleport_last_turn > 0 {
+                        let left = (player.race_quests.teleport_last_turn + 50) - *turn;
+                        log.push(format!("Пси-маяк перезаряжается! Осталось {} ходов.", left));
+                    } else {
+                        player.race_quests.teleport_last_turn = *turn;
+                        let dest_id = if let Some((col_sys, _)) = player.race_quests.colony {
+                            col_sys
+                        } else {
+                            galaxy.systems.iter().filter(|s| !s.is_citadel && s.race == world::Race::Psionics)
+                                .min_by_key(|s| (s.gx - sys.gx).pow(2) + (s.gy - sys.gy).pow(2))
+                                .map(|s| s.id).unwrap_or(0)
+                        };
+                        player.ship.system_id = dest_id;
+                        log.push(format!("ПСИ-ТЕЛЕПОРТ: Мгновенный перенос в систему {} (без расхода топлива)!", galaxy.systems[dest_id].name));
+                    }
+                }
+                KeyCode::Char('m') | KeyCode::Char('ь') => {
+                    let (cx, cy) = galaxy_star_pos(sys.gx, sys.gy, map_w as i32, (map_h * 2) as i32);
+                    *mode = ScreenMode::GalaxyMap { cursor_x: cx, cursor_y: cy, search_query: String::new(), search_active: false };
+                }
+                KeyCode::Char('e') | KeyCode::Char('у') => {
+                    if let Some(pos) = player.contracts.iter().position(|c| c.kind == ContractKind::LostBeacon && c.system_id == sys.id) {
+                        let c = player.contracts.remove(pos);
+                        player.ship.credits += c.reward;
+                        log.push(format!("МАЯК SOS ПОДОБРАН! Контракт выполнен (+{} кр.)!", c.reward));
+                        return;
+                    }
+
+                    let (sx, sy) = ((map_w as i32) / 2, (map_h as i32));
+                    if let Some((idx, p)) = sys.planets.iter().enumerate().find(|(_, p)| {
+                        let (px, py) = planet_screen_pos(p.orbit_radius, p.angle_deg, sx, sy);
+                        (((player.ship.x - px).pow(2) + (player.ship.y - py).pow(2)) as f32).sqrt() < 7.0
+                    }) {
+                        if sys.is_citadel {
+                            if !player.main_quest.guardian_defeated {
+                                log.push("Орбита заблокирована! Сначала уничтожьте Крейсер-страж!".to_string());
+                            } else if !player.main_quest.completed {
+                                log.push("Высадка в Ядро «Колыбели»! Путь преграждает Аватар ИИ!".to_string());
+                                let battle = CombatState::new_final_boss(galaxy.seed);
+                                let prev = std::mem::replace(mode, ScreenMode::System);
+                                *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };
+                            } else {
+                                log.push("Ядро «Колыбели» деактивировано. Внутри пусто.".to_string());
+                            }
+                        } else if player.race_quests.colony == Some((sys.id, idx)) {
+                            let plan = p.generate_colony_plan(map_w, map_h, player.race_quests.colony_trees);
+                            let (bx, by) = (plan.spawn_x, plan.spawn_y);
+                            log.push(format!("Посадка в Космопорт вашей колонии {}.", p.name));
+                            *mode = ScreenMode::City { planet_idx: idx, px: bx, py: by, plan, active_building: None };
+                        } else if p.inhabited {
+                            let mut delivered = Vec::new();
+                            for (ci, c) in player.contracts.iter().enumerate() {
+                                if matches!(c.kind, ContractKind::Freight | ContractKind::Courier) && c.target_name == p.name {
+                                    delivered.push(ci);
+                                }
+                            }
+                            for ci in delivered.into_iter().rev() {
+                                let c = player.contracts.remove(ci);
+                                player.ship.credits += c.reward;
+                                log.push(format!("ГРУЗ СДАН в Космопорту {}: {} (+{} кр.)!", p.name, c.title, c.reward));
+                            }
+
+                            let plan = p.generate_city_plan(map_w, map_h);
+                            let (bx, by) = (plan.spawn_x, plan.spawn_y);
+                            log.push(format!("Посадка в Космопорт планеты {}.", p.name));
+                            *mode = ScreenMode::City { planet_idx: idx, px: bx, py: by, plan, active_building: None };
+                        } else {
+                            let surf = SurfacePlan::generate(p, idx, map_w, map_h, player);
+                            log.push(format!("Высадка вездехода на планету {}. Заряд: {}%.", p.name, player.ship.rover_charge));
+                            *mode = ScreenMode::Surface(surf);
+                        }
+                    } else {
+                        log.push("Подлетите ближе к планете для посадки.".to_string());
+                    }
+                }
+                _ => {}
+            }
+            if moved {
+                *turn += 1;
+                let mut rng = world::SeedRng::new((*turn as u64).wrapping_mul(7919) ^ galaxy.seed);
+                if let Some(pos) = player.contracts.iter().position(|c| c.kind == ContractKind::OrbitBounty && c.system_id == sys.id) {
+                    if rng.chance(25) {
+                        let c = player.contracts.remove(pos);
+                        player.ship.credits += c.reward;
+                        log.push(format!("ЦЕЛЬ ОБНАРУЖЕНА! Бой за контракт '{}' (+{} кр. при победе)!", c.title, c.reward));
+                        let battle = CombatState::new_space(rng.next_u64(), sys.race, player.main_quest.ai_revealed);
+                        let prev = std::mem::replace(mode, ScreenMode::System);
+                        *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };
+                        return;
+                    }
+                }
+
+                for r_idx in [0usize, 1, 4] {
+                    let done = if r_idx == 0 { player.race_quests.progress[0] >= 3 } else { player.race_quests.progress[r_idx] >= 1 };
+                    if player.race_quests.status[r_idx] == 1 && sys.id == player.race_quests.target_sys[r_idx] && !done && rng.chance(30) {
+                        let wave = player.race_quests.progress[0] + 1;
+                        let battle = CombatState::new_race_boss(rng.next_u64(), r_idx, wave);
+                        let prev = std::mem::replace(mode, ScreenMode::System);
+                        *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };
+                        return;
+                    }
+                }
+                if sys.is_citadel && !player.main_quest.guardian_defeated {
+                    let battle = CombatState::new_citadel_guardian(rng.next_u64());
+                    let prev = std::mem::replace(mode, ScreenMode::System);
+                    *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };
+                } else if player.main_quest.stage == 2
+                    && sys.id == player.main_quest.target_systems[4]
+                    && !player.main_quest.keys_collected[4]
+                    && rng.chance(25)
+                {
+                    let battle = CombatState::new_key5_hunter(rng.next_u64());
+                    let prev = std::mem::replace(mode, ScreenMode::System);
+                    *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };
+                } else if player.ship.hull > 40 && rng.chance(4) && !player.main_quest.completed {
+                    let battle = CombatState::new_space(rng.next_u64(), sys.race, player.main_quest.ai_revealed);
+                    let prev = std::mem::replace(mode, ScreenMode::System);
+                    *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };
+                }
+            }
+        }
+        ScreenMode::GalaxyMap { cursor_x, cursor_y, search_query, search_active } => {
+            let map_pix_w = map_w as i32;
+            let map_pix_h = (map_h * 2) as i32;
+            if *search_active {
+                match code {
+                    KeyCode::Esc => { *search_active = false; search_query.clear(); }
+                    KeyCode::Backspace => { search_query.pop(); }
+                    KeyCode::Enter => {
+                        *search_active = false;
+                        if let Some(found) = galaxy.systems.iter().find(|s| system_matches_query(s, search_query, player.main_quest.stage >= 3)) {
+                            let (fx, fy) = galaxy_star_pos(found.gx, found.gy, map_pix_w, map_pix_h);
+                            *cursor_x = fx;
+                            *cursor_y = fy;
+                            log.push(format!("stargrep: найдена система {}.", found.name));
+                        } else {
+                            log.push(format!("stargrep: совпадений для '{}' не найдено.", search_query));
+                        }
+                    }
+                    KeyCode::Char(c) => {
+                        if search_query.chars().count() < 20 { search_query.push(c); }
+                    }
+                    _ => {}
+                }
+            } else {
+                match code {
+                    KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Char('й') | KeyCode::Char('Й') => {
+                        if !search_query.is_empty() { search_query.clear(); } else { *mode = ScreenMode::System; }
+                    }
+                    KeyCode::Char('m') | KeyCode::Char('ь') => *mode = ScreenMode::System,
+                    KeyCode::Char('/') | KeyCode::Char('.') | KeyCode::Char('f') | KeyCode::Char('а') => {
+                        *search_active = true;
+                        search_query.clear();
+                    }
+                    KeyCode::Up | KeyCode::Char('w') | KeyCode::Char('ц') => *cursor_y -= 2,
+                    KeyCode::Down | KeyCode::Char('s') | KeyCode::Char('ы') => *cursor_y += 2,
+                    KeyCode::Left | KeyCode::Char('a') | KeyCode::Char('ф') => *cursor_x -= 2,
+                    KeyCode::Right | KeyCode::Char('d') | KeyCode::Char('в') => *cursor_x += 2,
+                    KeyCode::Enter => {
+                        if let Some(target_idx) = find_nearest_system(*cursor_x, *cursor_y, map_pix_w, map_pix_h, galaxy, player.main_quest.stage >= 3) {
+                            let target = &galaxy.systems[target_idx];
+                            let dist = (((target.gx - sys.gx).pow(2) + (target.gy - sys.gy).pow(2)) as f32).sqrt() as i32;
+                            let cost = ((dist * 200) / 325).max(10);
+                            if target_idx == player.ship.system_id {
+                                *mode = ScreenMode::System;
+                            } else if player.ship.fuel >= cost {
+                                player.ship.fuel -= cost;
+                                player.ship.system_id = target_idx;
+                                *turn += 5;
+                                log.push(format!("Гиперпрыжок в систему {} (-{} топлива).", target.name, cost));
+                                if player.ship.bank_debt > 0 { player.ship.bank_debt += 5; log.push(format!("Банк начислил проценты по кредиту (+5 кр., долг: {} кр.).", player.ship.bank_debt)); }
+                                if player.contracts.iter().any(|c| c.kind == ContractKind::LostBeacon && c.system_id == target_idx) {
+                                    log.push("СИГНАЛ SOS: В этой системе обнаружен пропавший маяк! Нажмите [E] для подбора.".to_string());
+                                }
+                                *mode = ScreenMode::System;
+                            } else {
+                                log.push(format!("Недостаточно топлива! Нужно {} ед.", cost));
+                            }
+                        } else {
+                            log.push("Наведите крестик на звезду для гиперпрыжка.".to_string());
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        ScreenMode::City { planet_idx, px, py, plan, active_building } => {
+            let mut launch = false;
+            let mut start_ambush = false;
+            if let Some(menu) = active_building {
+                match menu.handle_key(code, player, galaxy, log) {
+                    BuildingActionResult::Stay => {}
+                    BuildingActionResult::CloseBuilding => {
+                        *active_building = None;
+                        let mut rng = world::SeedRng::new((*turn as u64).wrapping_mul(3571) ^ galaxy.seed);
+                        if rng.chance(15) { start_ambush = true; }
+                    }
+                    BuildingActionResult::LaunchToOrbit => launch = true,
+                    BuildingActionResult::TriggerAmbush => {
+                        *active_building = None;
+                        start_ambush = true;
+                    }
+                }
+            } else {
+                let (mut nx, mut ny) = (*px, *py);
+                match code {
+                    KeyCode::Up | KeyCode::Char('w') | KeyCode::Char('ц') => ny = ny.saturating_sub(1),
+                    KeyCode::Down | KeyCode::Char('s') | KeyCode::Char('ы') => ny += 1,
+                    KeyCode::Left | KeyCode::Char('a') | KeyCode::Char('ф') => nx = nx.saturating_sub(1),
+                    KeyCode::Right | KeyCode::Char('d') | KeyCode::Char('в') => nx += 1,
+                    KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Char('й') | KeyCode::Char('Й') => {
+                        if plan.buildings.iter().any(|b| b.kind == BuildingKind::Spaceport && nx + 2 >= b.x && nx <= b.x + b.w + 1 && ny + 2 >= b.y && ny <= b.y + b.h + 1) {
+                            log.push("Взлет с космодрома на орбиту.".to_string());
+                            launch = true;
+                        } else {
+                            log.push("Взлет возможен только из Космопорта!".to_string());
+                        }
+                    }
+                    KeyCode::Char('e') | KeyCode::Char('у') => {
+                        if let Some(b) = plan.buildings.iter().find(|b| nx + 1 >= b.x && nx <= b.x + b.w && ny + 1 >= b.y && ny <= b.y + b.h) {
+                            if b.kind == BuildingKind::BlackMarket
+                                && player.race_quests.status[2] == 1
+                                && sys.id == player.race_quests.target_sys[2]
+                                && player.race_quests.progress[2] == 0
+                            {
+                                log.push("ДУЭЛЬ РЕПТИЛОИДОВ: Вожак наемников принимает вызов!".to_string());
+                                let battle = CombatState::new_race_boss(galaxy.seed, 2, 1);
+                                let prev = std::mem::replace(mode, ScreenMode::System);
+                                *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };
+                                return;
+                            }
+                            let is_col = player.race_quests.colony == Some((sys.id, *planet_idx));
+                            *active_building = Some(BuildingMenu::new(b.kind, sys.planets[*planet_idx].name.clone(), sys.race, is_col));
+                        } else {
+                            log.push("Подойдите вплотную к зданию и нажмите [E].".to_string());
+                        }
+                    }
+                    _ => {}
+                }
+                let inside = plan.buildings.iter().any(|b| nx > b.x && nx < b.x + b.w - 1 && ny > b.y && ny < b.y + b.h - 1);
+                if !inside && (nx != *px || ny != *py) {
+                    *px = nx;
+                    *py = ny;
+                    *turn += 1;
+                }
+            }
+            if launch {
+                *mode = ScreenMode::System;
+            } else if start_ambush {
+                let seed = (*turn as u64).wrapping_mul(9137) ^ galaxy.seed;
+                let battle = CombatState::new_personal(seed, player.main_quest.ai_revealed);
+                let prev = std::mem::replace(mode, ScreenMode::System);
+                *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };
+            }
+        }
+        ScreenMode::Surface(surf) => {
+            match surf.handle_key(code, map_w, map_h, player, turn, log) {
+                SurfaceStepResult::LaunchToOrbit => {
+                    *mode = ScreenMode::System;
+                }
+                SurfaceStepResult::StartRobotCombat => {
+                    let seed = (*turn as u64).wrapping_mul(8831) ^ galaxy.seed;
+                    let battle = CombatState::new_rover(seed, player.main_quest.ai_revealed);
+                    let prev = std::mem::replace(mode, ScreenMode::System);
+                    *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };
+                }
+                SurfaceStepResult::StartRaceRobotCombat => {
+                    let seed = (*turn as u64).wrapping_mul(8831) ^ galaxy.seed;
+                    let battle = CombatState::new_race_boss(seed, 3, 1);
+                    let prev = std::mem::replace(mode, ScreenMode::System);
+                    *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };
+                }
+                SurfaceStepResult::TerraformPlanet => {
+                    let p_idx = surf.planet_idx;
+                    player.race_quests.has_terraformer = false;
+                    player.race_quests.colony = Some((sys.id, p_idx));
+                    let p = &sys.planets[p_idx];
+                    let plan = p.generate_colony_plan(map_w, map_h, 0);
+                    let (bx, by) = (plan.spawn_x, plan.spawn_y);
+                    log.push(format!("ТЕРРАФОРМИРОВАНИЕ ЗАВЕРШЕНО! Планета {} теперь ваша столица!", p.name));
+                    *mode = ScreenMode::City { planet_idx: p_idx, px: bx, py: by, plan, active_building: None };
+                }
+                SurfaceStepResult::Stay => {
+                    if matches!(code, KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right | KeyCode::Char('w' | 'a' | 's' | 'd' | 'ц' | 'ф' | 'ы' | 'в')) {
+                        let mut rng = world::SeedRng::new((*turn as u64).wrapping_mul(6151) ^ galaxy.seed);
+                        if player.ship.rover_charge > 25 && rng.chance(4) {
+                            let battle = CombatState::new_rover(rng.next_u64(), player.main_quest.ai_revealed);
+                            let prev = std::mem::replace(mode, ScreenMode::System);
+                            *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };
+                        }
+                    }
+                }
+            }
+        }
+        ScreenMode::Combat { battle, return_to } => {
+            match battle.handle_key(code, player, turn, log) {
+                CombatOutcome::Ongoing => {}
+                CombatOutcome::Victory => {
+                    if battle.boss_tag == Some(3) {
+                        *mode = ScreenMode::EndingChoice;
+                    } else if battle.boss_tag == Some(10) && player.race_quests.progress[0] < 3 {
+                        let wave = player.race_quests.progress[0] + 1;
+                        *battle = CombatState::new_race_boss(galaxy.seed ^ (wave as u64 * 991), 0, wave);
+                    } else {
+                        let prev = std::mem::replace(return_to.as_mut(), ScreenMode::System);
+                        *mode = prev;
+                    }
+                }
+                CombatOutcome::Escaped => {
+                    let prev = std::mem::replace(return_to.as_mut(), ScreenMode::System);
+                    *mode = prev;
+                }
+                CombatOutcome::Defeat => {
+                    *mode = ScreenMode::System;
+                }
+            }
+        }
+        ScreenMode::EndingChoice => {
+            let ch = match code {
+                KeyCode::Char('1') => 1,
+                KeyCode::Char('2') => 2,
+                KeyCode::Char('3') => 3,
+                _ => 0,
+            };
+            if apply_ending_choice(ch, player, log) {
+                *mode = ScreenMode::System;
+            }
+        }
+    }
+}
+
