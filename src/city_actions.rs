@@ -6,6 +6,7 @@ use crate::equipment::{
     HeroWeaponKind, HandShieldKind, MissileKind, RoverShieldKind, RoverWeaponKind,
     ShipShieldKind, ShipWeaponKind, SuitKind,
 };
+use crate::options::StoryScenario;
 use crate::player::{AugMode, PlayerState};
 use crate::world::{BuildingKind, Galaxy, Race, SeedRng};
 
@@ -120,8 +121,13 @@ impl BuildingMenu {
             BuildingKind::SciCenter => {
                 let rw = RoverWeaponKind::all()[(rng.next_u64() as usize) % 5];
                 let rs = RoverShieldKind::all()[(rng.next_u64() as usize) % 3];
+                let is_hz = player.main_quest.scenario == StoryScenario::EventHorizon;
                 let quest_label = if player.main_quest.stage == 1 {
-                    ("Расшифровать черный ящик корабля (Сюжет)".to_string(), 40)
+                    if is_hz {
+                        ("Передать замеры грави-зонда ученым (Сюжет)".to_string(), 40)
+                    } else {
+                        ("Расшифровать черный ящик корабля (Сюжет)".to_string(), 40)
+                    }
                 } else if player.main_quest.stage == 2 && sys_id == t[1] && !player.main_quest.keys_collected[1] {
                     let cost = if player.reputation[1] >= 20 { 0 } else { 250 };
                     ("Забрать 2-й фрагмент памяти у Киборгов (Сюжет)".to_string(), cost)
@@ -555,7 +561,11 @@ ShopAction::BankPayDebt(amount) => {
                         player.main_quest.stage = 2;
                         player.main_quest.ai_revealed = true;
                         player.notes.push("ОТКРЫТИЕ: Нападавшие — Древний ИИ! Ключ разбит на 5 фрагментов.".to_string());
-                        log.push("АКТ I ЗАВЕРШЕН! Раскрыт Древний ИИ. См. 5 целей во вкладке [2] Сюжет!".to_string());
+                        if player.main_quest.scenario == StoryScenario::EventHorizon {
+                            log.push("АКТ I ЗАВЕРШЕН! Угроза Культа Бездны раскрыта. См. 5 компонентов в [2] Сюжет!".to_string());
+                        } else {
+                            log.push("АКТ I ЗАВЕРШЕН! Раскрыт Древний ИИ. См. 5 целей во вкладке [2] Сюжет!".to_string());
+                        }
                     }
                 } else if player.main_quest.stage == 2 && sys_id == t[1] && !player.main_quest.keys_collected[1] {
                     player.ship.credits -= cost;

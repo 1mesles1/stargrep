@@ -4,10 +4,32 @@ use crate::player::{AugMode, PlayerState};
 use crate::sound::beep;
 use crate::world::SeedRng;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum StoryScenario {
+    EchoProtocol, // Сюжет 1: Протокол: Эхо (Амнезия и Древний ИИ)
+    EventHorizon, // Сюжет 2: Горизонт Событий (Черная дыра и Культ Бездны)
+}
+
+impl StoryScenario {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::EchoProtocol => "Протокол: Эхо",
+            Self::EventHorizon => "Горизонт Событий",
+        }
+    }
+    pub fn toggle(self) -> Self {
+        match self {
+            Self::EchoProtocol => Self::EventHorizon,
+            Self::EventHorizon => Self::EchoProtocol,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct GameOptions {
     pub sound_enabled: bool,
     pub hyper_events: bool,
+    pub scenario: StoryScenario,
 }
 
 impl GameOptions {
@@ -15,13 +37,62 @@ impl GameOptions {
         Self {
             sound_enabled: true,
             hyper_events: true,
+            scenario: StoryScenario::EchoProtocol,
         }
     }
 }
 
-pub fn draw_options_menu(canvas: &mut Canvas, cols: usize, rows: usize, opts: GameOptions) {
+pub fn draw_story_intro(canvas: &mut Canvas, cols: usize, rows: usize, scenario: StoryScenario) {
+    let box_w = cols.saturating_sub(10).min(74);
+    let box_h = 16;
+    let bx = cols.saturating_sub(box_w) / 2;
+    let by = rows.saturating_sub(box_h) / 2;
+
+    for y in by..(by + box_h) {
+        for x in bx..(bx + box_w) {
+            canvas.set_pixel(x as i32, (y * 2) as i32, Color::Black);
+            canvas.set_pixel(x as i32, (y * 2 + 1) as i32, Color::Black);
+            canvas.draw_text(x, y, " ", Color::White);
+        }
+    }
+
+    let (title, lines, col) = match scenario {
+        StoryScenario::EchoProtocol => (
+            "ПРОЛОГ: ПРОТОКОЛ «ЭХО»",
+            [
+                "Вы приходите в себя в кресле пилота дрейфующего корабля.",
+                "Обшивка пробита неизвестным оружием, баки почти пусты,",
+                "а ваша память стерта принудительным защитным импульсом.",
+                "В бортовом журнале уцелел лишь один шифр — «STARGREP».",
+                "Восстановите корабль, выясните правду о своем прошлом",
+                "и остановите пробуждающуюся угрозу на краю галактики.",
+            ],
+            Color::Cyan,
+        ),
+        StoryScenario::EventHorizon => (
+            "ПРОЛОГ: ГОРИЗОНТ СОБЫТИЙ",
+            [
+                "Дальние маяки зафиксировали невозможную аномалию: древняя",
+                "искусственная черная дыра начала стремительно расти,",
+                "угрожая поглотить весь звездный сектор. Вокруг разлома",
+                "уже собираются фанатики таинственного Культа Бездны.",
+                "Добудьте замеры аномалии на границе сектора и объедините",
+                "пять враждующих рас для создания Стабилизатора.",
+            ],
+            Color::Magenta,
+        ),
+    };
+
+    canvas.draw_box(bx, by, box_w, box_h, title, col);
+    for (i, line) in lines.iter().enumerate() {
+        canvas.draw_text_clipped(bx + 3, by + 3 + i, box_w.saturating_sub(6), line, Color::White);
+    }
+    canvas.draw_text(bx + 3, by + box_h - 3, "[Enter / Пробел] Приступить к полету", Color::Yellow);
+}
+
+pub fn draw_options_menu(canvas: &mut Canvas, cols: usize, rows: usize, opts: GameOptions, can_change_scenario: bool) {
     let box_w = 48;
-    let box_h = 13;
+    let box_h = 15;
     let bx = cols.saturating_sub(box_w) / 2;
     let by = rows.saturating_sub(box_h) / 2;
 
@@ -40,7 +111,13 @@ pub fn draw_options_menu(canvas: &mut Canvas, cols: usize, rows: usize, opts: Ga
 
     canvas.draw_text(bx + 4, by + 3, snd_txt, if opts.sound_enabled { Color::Green } else { Color::DarkGrey });
     canvas.draw_text(bx + 4, by + 5, evt_txt, if opts.hyper_events { Color::Green } else { Color::DarkGrey });
-    canvas.draw_text(bx + 4, by + 8, "[3 / Esc] Назад в меню", Color::Yellow);
+    let (sc_txt, sc_col) = if can_change_scenario {
+        (format!("[3] Сюжет: {}", opts.scenario.name()), Color::Magenta)
+    } else {
+        (format!("[-] Сюжет: {} (в новой игре)", opts.scenario.name()), Color::DarkGrey)
+    };
+    canvas.draw_text(bx + 4, by + 7, &sc_txt, sc_col);
+    canvas.draw_text(bx + 4, by + 10, "[4 / Esc] Назад в меню", Color::Yellow);
 }
 
 /// Случайные события при гиперпрыжке (работают, если включены в Опциях)

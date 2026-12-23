@@ -345,7 +345,7 @@ const STAR_NAMES: [&str; 120] = [
 ];
 
 impl Galaxy {
-    pub fn generate(seed: u64) -> Self {
+    pub fn generate_with_scenario(seed: u64, is_horizon: bool) -> Self {
         let mut rng = SeedRng::new(seed);
         let galaxy_names = [
             "Сектор Эридана",
@@ -385,7 +385,7 @@ impl Galaxy {
             }
 
             let is_citadel = i == SYSTEM_COUNT - 1;
-            let name = if is_citadel { "Колыбель".to_string() } else { names_pool[i].to_string() };
+            let name = if is_citadel { if is_horizon { "Горизонт-0".to_string() } else { "Колыбель".to_string() } } else { names_pool[i].to_string() };
 
             let (race, planet_count, inhabited_target, ai_threat) = if i == 0 {
                 (Race::Humans, 2, 1, 1)
@@ -430,5 +430,9 @@ impl Galaxy {
             systems.push(StarSystem { id: i, name, gx, gy, race, star_color, ai_threat_level: ai_threat, is_citadel, planets });
         }
         Self { seed, name: g_name, systems }
+    }
+
+    pub fn generate(seed: u64) -> Self {
+        Self::generate_with_scenario(seed, false)
     }
 }

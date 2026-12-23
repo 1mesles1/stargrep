@@ -33,11 +33,13 @@ pub struct CombatState {
 }
 
 impl CombatState {
-    pub fn new_space(seed: u64, _sector_race: Race, ai_revealed: bool, force_ai: bool) -> Self {
+    pub fn new_space(seed: u64, _sector_race: Race, ai_revealed: bool, force_ai: bool, is_horizon: bool) -> Self {
         let mut rng = SeedRng::new(seed);
         let is_ai = force_ai;
         let (name, hp, dmg, reward) = if is_ai {
-            let label = if ai_revealed { "Перехватчик Древнего ИИ" } else { "Неопознанный черный дрон" };
+            let label = if is_horizon {
+                if ai_revealed { "Рейдер Культа Бездны" } else { "Черный клипер фанатиков" }
+            } else if ai_revealed { "Перехватчик Древнего ИИ" } else { "Неопознанный черный дрон" };
             (label.to_string(), rng.range(50, 80), rng.range(10, 16), rng.range(130, 210))
         } else {
             ("Пиратский корвет «Корсар»".to_string(), rng.range(40, 65), rng.range(8, 13), rng.range(90, 150))
@@ -57,11 +59,13 @@ impl CombatState {
         }
     }
 
-    pub fn new_personal(seed: u64, ai_revealed: bool) -> Self {
+    pub fn new_personal(seed: u64, ai_revealed: bool, is_horizon: bool) -> Self {
         let mut rng = SeedRng::new(seed);
         let is_ai = rng.chance(45);
         let (name, hp, dmg, reward) = if is_ai {
-            let label = if ai_revealed { "Штурмовой синтетик ИИ" } else { "Неизвестный кибер-агент в плаще" };
+            let label = if is_horizon {
+                if ai_revealed { "Фанатик-аколит Культа Бездны" } else { "Сектант в багровом плаще" }
+            } else if ai_revealed { "Штурмовой синтетик ИИ" } else { "Неизвестный кибер-агент в плаще" };
             (label.to_string(), rng.range(42, 65), rng.range(9, 15), rng.range(100, 160))
         } else {
             ("Наемник синдиката".to_string(), rng.range(35, 55), rng.range(7, 12), rng.range(70, 120))
@@ -81,9 +85,11 @@ impl CombatState {
         }
     }
 
-    pub fn new_rover(seed: u64, ai_revealed: bool) -> Self {
+    pub fn new_rover(seed: u64, ai_revealed: bool, is_horizon: bool) -> Self {
         let mut rng = SeedRng::new(seed);
-        let name = if ai_revealed { "Охранный дрон Древнего ИИ" } else { "Древний автоматический турель-бот" };
+        let name = if is_horizon {
+            if ai_revealed { "Боевой штурмовик Культа Бездны" } else { "Вооруженный мародер-культист" }
+        } else if ai_revealed { "Охранный дрон Древнего ИИ" } else { "Древний автоматический турель-бот" };
         let hp = rng.range(38, 60);
         let dmg = rng.range(8, 14);
         let reward = rng.range(95, 155);
@@ -143,11 +149,11 @@ impl CombatState {
         }
     }
 
-    pub fn new_key5_hunter(seed: u64) -> Self {
+    pub fn new_key5_hunter(seed: u64, is_horizon: bool) -> Self {
         let rng = SeedRng::new(seed);
         Self {
             kind: CombatKind::Space,
-            enemy_name: "Флагман-охотник Древнего ИИ (Носитель 5-го ключа)".to_string(),
+            enemy_name: if is_horizon { "Ковчег-хранитель Культа Бездны".to_string() } else { "Флагман-охотник Древнего ИИ (Носитель 5-го ключа)".to_string() },
             enemy_hp: 90,
             enemy_max_hp: 90,
             enemy_dmg: 15,
@@ -159,11 +165,11 @@ impl CombatState {
         }
     }
 
-    pub fn new_citadel_guardian(seed: u64) -> Self {
+    pub fn new_citadel_guardian(seed: u64, is_horizon: bool) -> Self {
         let rng = SeedRng::new(seed);
         Self {
             kind: CombatKind::Space,
-            enemy_name: "Крейсер-страж «Левиафан» (Орбита Колыбели)".to_string(),
+            enemy_name: if is_horizon { "Дредноут Культа «Пожиратель» (Горизонт-0)".to_string() } else { "Крейсер-страж «Левиафан» (Орбита Колыбели)".to_string() },
             enemy_hp: 120,
             enemy_max_hp: 120,
             enemy_dmg: 18,
@@ -175,11 +181,11 @@ impl CombatState {
         }
     }
 
-    pub fn new_final_boss(seed: u64) -> Self {
+    pub fn new_final_boss(seed: u64, is_horizon: bool) -> Self {
         let rng = SeedRng::new(seed);
         Self {
             kind: CombatKind::Personal,
-            enemy_name: "Аватар Архитектора Древнего ИИ".to_string(),
+            enemy_name: if is_horizon { "Верховный Пророк Культа Бездны".to_string() } else { "Аватар Архитектора Древнего ИИ".to_string() },
             enemy_hp: 110,
             enemy_max_hp: 110,
             enemy_dmg: 16,

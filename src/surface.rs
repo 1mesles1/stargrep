@@ -2,6 +2,7 @@ use crossterm::event::KeyCode;
 use crossterm::style::Color;
 use crate::canvas::Canvas;
 use crate::contracts::ContractKind;
+use crate::options::StoryScenario;
 use crate::player::PlayerState;
 use crate::world::{Planet, SeedRng};
 
@@ -232,7 +233,15 @@ SurfaceObjectKind::RareOre => {
     }
 }
                         SurfaceObjectKind::AncientRuin => {
-                            if player.main_quest.stage >= 2 && !player.main_quest.keys_collected[0] {
+                            if player.main_quest.scenario == StoryScenario::EventHorizon
+                                && player.main_quest.stage == 1
+                                && !player.main_quest.brain_scanned
+                                && player.ship.system_id == player.main_quest.target_systems[0]
+                            {
+                                player.main_quest.brain_scanned = true;
+                                player.notes.push(format!("{}: установлен грави-зонд, получены замеры черной дыры!", self.planet_name));
+                                log.push("СЮЖЕТ: Грави-зонд установлен! Отвезите замеры в Научный центр!".to_string());
+                            } else if player.main_quest.stage >= 2 && !player.main_quest.keys_collected[0] {
                                 player.main_quest.keys_collected[0] = true;
                                 player.notes.push(format!("{}: в древних руинах найден 1-й фрагмент памяти!", self.planet_name));
                                 log.push(format!("РУИНЫ: Найден 1-й фрагмент памяти! ({}/5)", player.main_quest.keys_count()));

@@ -1,5 +1,6 @@
 use crate::contracts::Contract;
 use crate::equipment::{HeroLoadout, RoverLoadout, ShipLoadout};
+use crate::options::StoryScenario;
 use crate::world::{Galaxy, Race};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -58,6 +59,7 @@ pub struct ShipState {
 }
 
 pub struct MainQuestState {
+    pub scenario: StoryScenario,
     pub stage: u8,
     pub ship_repaired: bool,
     pub brain_scanned: bool,
@@ -74,13 +76,14 @@ impl MainQuestState {
     }
 
     pub fn title(&self) -> &'static str {
-        if self.completed {
-            "ПРОТОКОЛ: ЭХО (ЗАВЕРШЕНО)"
-        } else {
-            match self.stage {
-                1 => "КТО Я? (Акт I)",
-                2 => "ОСКОЛКИ ПАМЯТИ (Акт II)",
-                _ => "КОЛЫБЕЛЬ ТИШИНЫ (Акт III)",
+        match self.scenario {
+            StoryScenario::EchoProtocol => {
+                if self.completed { "ПРОТОКОЛ: ЭХО (ЗАВЕРШЕНО)" }
+                else { match self.stage { 1 => "КТО Я? (Акт I)", 2 => "ОСКОЛКИ ПАМЯТИ (Акт II)", _ => "КОЛЫБЕЛЬ ТИШИНЫ (Акт III)" } }
+            }
+            StoryScenario::EventHorizon => {
+                if self.completed { "ГОРИЗОНТ СОБЫТИЙ (ЗАВЕРШЕНО)" }
+                else { match self.stage { 1 => "ПЕРВАЯ ВОЛНА (Акт I)", 2 => "ПАКТ ПЯТИ (Акт II)", _ => "ТОЧКА НЕВОЗВРАТА (Акт III)" } }
             }
         }
     }
@@ -116,6 +119,10 @@ pub struct PlayerState {
 
 impl PlayerState {
     pub fn new(start_system: usize, galaxy: &Galaxy) -> Self {
+        Self::new_with_scenario(start_system, galaxy, StoryScenario::EchoProtocol)
+    }
+
+    pub fn new_with_scenario(start_system: usize, galaxy: &Galaxy, scenario: StoryScenario) -> Self {
         let find_sys = |race: Option<Race>, need_inhabited: bool, fallback: usize| -> usize {
             galaxy.systems.iter().skip(1).find(|s| {
                 !s.is_citadel
@@ -157,9 +164,9 @@ impl PlayerState {
                 system_id: start_system,
                 x: 24,
                 y: 56,
-                hull: 32,
+                hull: if scenario == StoryScenario::EventHorizon { 75 } else { 32 },
                 max_hull: 100,
-                fuel: 18,
+                fuel: if scenario == StoryScenario::EventHorizon { 40 } else { 18 },
                 max_fuel: 100,
                 cargo_max: 10,
                 rover_charge: 80,
@@ -173,8 +180,9 @@ impl PlayerState {
             ship_gear: ShipLoadout::new(),
             active_tab: RightTab::Main,
             main_quest: MainQuestState {
+                scenario,
                 stage: 1,
-                ship_repaired: false,
+                ship_repaired: scenario == StoryScenario::EventHorizon,
                 brain_scanned: false,
                 target_systems: [t0, t1, t2, t3, t4],
                 keys_collected: [false; 5],
@@ -183,10 +191,17 @@ impl PlayerState {
                 completed: false,
             },
             contracts: Vec::new(),
-            notes: vec![
-                "Очнулся в кресле пилота. Полная потеря памяти.".to_string(),
-                "Обшивка пробита неизвестным типом оружия.".to_string(),
-            ],
+            notes: if scenario == StoryScenario::EventHorizon {
+                vec![
+                    "Зафиксирован аномальный рост черной дыры на окраине сектора.".to_string(),
+                    "Нужно замерить грави-разлом на мертвой планете и предупредить Советы рас.".to_string(),
+                ]
+            } else {
+                vec![
+                    "Очнулся в кресле пилота. Полная потеря памяти.".to_string(),
+                    "Обшивка пробита неизвестным типом оружия.".to_string(),
+                ]
+            },
             reputation: [10, 0, -10, 5, 0],
             sys_pirates: init_pirates,
             sys_ai: init_ai,

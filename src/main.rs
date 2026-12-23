@@ -26,7 +26,7 @@ use city_actions::{BuildingActionResult, BuildingMenu};
 use combat::{CombatOutcome, CombatState};
 use player::{PlayerState, RightTab};
 use render_views::{draw_city_view, draw_galaxy_view, draw_system_view, find_nearest_system, galaxy_star_pos, planet_screen_pos, system_matches_query};
-use options::{draw_options_menu, trigger_hyperspace_event, GameOptions};
+use options::{draw_options_menu, draw_story_intro, trigger_hyperspace_event, GameOptions, StoryScenario};
 use save::{apply_ending_choice, draw_ending_choice, draw_main_menu, load_game, save_game};
 use ui::{draw_bottom_panel, draw_right_panel, BOTTOM_PANEL_H, RIGHT_PANEL_W};
 use world::{BuildingKind, CityPlan, Galaxy};
@@ -79,6 +79,8 @@ fn main() -> std::io::Result<()> {
     let mut mode = ScreenMode::System;
     let mut menu_open = true;
     let mut options_open = false;
+    let mut intro_open = false;
+    let mut intro_open = false;
     let mut is_start_screen = true;
     let mut opts = GameOptions::new();
     let mut menu_status = String::new();
@@ -117,7 +119,7 @@ fn main() -> std::io::Result<()> {
 
         if is_start_screen {
             draw_main_menu(&mut canvas, cols, rows, true, &menu_status);
-            if options_open { draw_options_menu(&mut canvas, cols, rows, opts); }
+            if options_open { draw_options_menu(&mut canvas, cols, rows, opts, is_start_screen); }
         } else {
             let sys = &galaxy.systems[player.ship.system_id];
             let hint = match &mut mode {
@@ -154,7 +156,7 @@ fn main() -> std::io::Result<()> {
                     "[WASD] Ехать | [E] Добыть | [Q] На корабль | ♦ Топл * Руда Ω Руины ? Аном # Груз"
                 }
 ScreenMode::EndingChoice => {
-    draw_ending_choice(&mut canvas, map_w, map_h);
+    draw_ending_choice(&mut canvas, map_w, map_h, player.main_quest.scenario == StoryScenario::EventHorizon);
     "[1] Уничтожить Ядро | [2] Перехватить управление | [3] Скачать чертежи и уйти"
 }
                 ScreenMode::Combat { battle, .. } => {
@@ -166,9 +168,11 @@ ScreenMode::EndingChoice => {
             draw_right_panel(&mut canvas, map_w, map_h, turn, &player, &galaxy, cols, rows);
             draw_bottom_panel(&mut canvas, map_h, cols, rows, &log_messages, hint);
 
-            if menu_open {
+            if intro_open {
+                draw_story_intro(&mut canvas, cols, rows, player.main_quest.scenario);
+            } else if menu_open {
                 draw_main_menu(&mut canvas, cols, rows, false, &menu_status);
-                if options_open { draw_options_menu(&mut canvas, cols, rows, opts); }
+                if options_open { draw_options_menu(&mut canvas, cols, rows, opts, is_start_screen); }
             }
         }
         canvas.render(&mut stdout)?;
@@ -177,6 +181,13 @@ ScreenMode::EndingChoice => {
             if let Event::Key(key) = read()? {
                 if key.kind != KeyEventKind::Press { continue; }
 
+                if intro_open {
+                    if matches!(key.code, KeyCode::Enter | KeyCode::Char(' ') | KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Char('й') | KeyCode::Char('Й')) {
+                        intro_open = false;
+                        sound::beep(opts.sound_enabled);
+                    }
+                    continue;
+                }
                 if menu_open {
                     if options_open {
                         match key.code {
@@ -188,7 +199,11 @@ ScreenMode::EndingChoice => {
                                 opts.hyper_events = !opts.hyper_events;
                                 sound::beep(opts.sound_enabled);
                             }
-                            KeyCode::Char('3') | KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Char('й') | KeyCode::Char('Й') => {
+                            KeyCode::Char('3') if is_start_screen => {
+                                opts.scenario = opts.scenario.toggle();
+                                sound::beep(opts.sound_enabled);
+                            }
+                            KeyCode::Char('4') | KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Char('й') | KeyCode::Char('Й') => {
                                 options_open = false;
                             }
                             _ => {}
@@ -197,12 +212,19 @@ ScreenMode::EndingChoice => {
                     }
                     match key.code {
                         KeyCode::Char('1') => {
-                            galaxy = Galaxy::generate(new_seed());
-                            player = PlayerState::new(0, &galaxy);
+                            if !is_start_screen {
+                                is_start_screen = true;
+                                menu_status.clear();
+                                continue;
+                            }
+                            let is_hz = opts.scenario == StoryScenario::EventHorizon;
+                            galaxy = Galaxy::generate_with_scenario(new_seed(), is_hz);
+                            player = PlayerState::new_with_scenario(0, &galaxy, opts.scenario);
                             mode = ScreenMode::System;
                             turn = 1;
                             menu_open = false;
                             is_start_screen = false;
+                            intro_open = true;
                             menu_status.clear();
                             log_messages = vec![
                                 format!("Новая галактика (зерно: {}). Систем: 120.", galaxy.seed),
@@ -211,6 +233,7 @@ ScreenMode::EndingChoice => {
                         }
                         KeyCode::Char('2') => match load_game() {
                             Ok((g, p, t)) => {
+                                opts.scenario = p.main_quest.scenario;
                                 galaxy = g;
                                 player = p;
                                 turn = t;
@@ -333,7 +356,7 @@ fn handle_mode_input(
                                 log.push("Орбита заблокирована! Сначала уничтожьте Крейсер-страж!".to_string());
                             } else if !player.main_quest.completed {
                                 log.push("Высадка в Ядро «Колыбели»! Путь преграждает Аватар ИИ!".to_string());
-                                let battle = CombatState::new_final_boss(galaxy.seed);
+                                let battle = CombatState::new_final_boss(galaxy.seed, player.main_quest.scenario == StoryScenario::EventHorizon);
                                 let prev = std::mem::replace(mode, ScreenMode::System);
                                 sound::beep(opts.sound_enabled);
                     *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };
@@ -381,7 +404,7 @@ fn handle_mode_input(
                         let c = player.contracts.remove(pos);
                         player.ship.credits += c.reward;
                         log.push(format!("ЦЕЛЬ ОБНАРУЖЕНА! Бой за контракт '{}' (+{} кр. при победе)!", c.title, c.reward));
-                        let battle = CombatState::new_space(rng.next_u64(), sys.race, player.main_quest.ai_revealed, false);
+                        let battle = CombatState::new_space(rng.next_u64(), sys.race, player.main_quest.ai_revealed, false, player.main_quest.scenario == StoryScenario::EventHorizon);
                         let prev = std::mem::replace(mode, ScreenMode::System);
                         sound::beep(opts.sound_enabled);
                     *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };
@@ -401,7 +424,7 @@ fn handle_mode_input(
                     }
                 }
                 if sys.is_citadel && !player.main_quest.guardian_defeated {
-                    let battle = CombatState::new_citadel_guardian(rng.next_u64());
+                    let battle = CombatState::new_citadel_guardian(rng.next_u64(), player.main_quest.scenario == StoryScenario::EventHorizon);
                     let prev = std::mem::replace(mode, ScreenMode::System);
                     sound::beep(opts.sound_enabled);
                     *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };
@@ -410,7 +433,7 @@ fn handle_mode_input(
                     && !player.main_quest.keys_collected[4]
                     && rng.chance(25)
                 {
-                    let battle = CombatState::new_key5_hunter(rng.next_u64());
+                    let battle = CombatState::new_key5_hunter(rng.next_u64(), player.main_quest.scenario == StoryScenario::EventHorizon);
                     let prev = std::mem::replace(mode, ScreenMode::System);
                     sound::beep(opts.sound_enabled);
                     *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };
@@ -422,7 +445,7 @@ fn handle_mode_input(
                     } else {
                         sys.race == world::Race::AncientAI || rng.chance(45)
                     };
-                    let battle = CombatState::new_space(rng.next_u64(), sys.race, player.main_quest.ai_revealed, force_ai);
+                    let battle = CombatState::new_space(rng.next_u64(), sys.race, player.main_quest.ai_revealed, force_ai, player.main_quest.scenario == StoryScenario::EventHorizon);
                     let prev = std::mem::replace(mode, ScreenMode::System);
                     sound::beep(opts.sound_enabled);
                     *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };
@@ -564,7 +587,7 @@ fn handle_mode_input(
                 *mode = ScreenMode::System;
             } else if start_ambush {
                 let seed = (*turn as u64).wrapping_mul(9137) ^ galaxy.seed;
-                let battle = CombatState::new_personal(seed, player.main_quest.ai_revealed);
+                let battle = CombatState::new_personal(seed, player.main_quest.ai_revealed, player.main_quest.scenario == StoryScenario::EventHorizon);
                 let prev = std::mem::replace(mode, ScreenMode::System);
                 sound::beep(opts.sound_enabled);
                     *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };
@@ -577,7 +600,7 @@ fn handle_mode_input(
                 }
                 SurfaceStepResult::StartRobotCombat => {
                     let seed = (*turn as u64).wrapping_mul(8831) ^ galaxy.seed;
-                    let battle = CombatState::new_rover(seed, player.main_quest.ai_revealed);
+                    let battle = CombatState::new_rover(seed, player.main_quest.ai_revealed, player.main_quest.scenario == StoryScenario::EventHorizon);
                     let prev = std::mem::replace(mode, ScreenMode::System);
                     sound::beep(opts.sound_enabled);
                     *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };
@@ -603,7 +626,7 @@ fn handle_mode_input(
                     if matches!(code, KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right | KeyCode::Char('w' | 'a' | 's' | 'd' | 'ц' | 'ф' | 'ы' | 'в')) {
                         let mut rng = world::SeedRng::new((*turn as u64).wrapping_mul(6151) ^ galaxy.seed);
                         if player.ship.rover_charge > 25 && rng.chance(4) {
-                            let battle = CombatState::new_rover(rng.next_u64(), player.main_quest.ai_revealed);
+                            let battle = CombatState::new_rover(rng.next_u64(), player.main_quest.ai_revealed, player.main_quest.scenario == StoryScenario::EventHorizon);
                             let prev = std::mem::replace(mode, ScreenMode::System);
                             sound::beep(opts.sound_enabled);
                     *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };

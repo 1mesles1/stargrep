@@ -1,5 +1,6 @@
 use crossterm::style::Color;
 use crate::canvas::Canvas;
+use crate::options::StoryScenario;
 use crate::player::{AugMode, PlayerState, RightTab};
 use crate::world::{Galaxy, Race};
 
@@ -125,37 +126,53 @@ pub fn draw_right_panel(
         }
 
         RightTab::MainQuest => {
+            let is_hz = player.main_quest.scenario == StoryScenario::EventHorizon;
             canvas.draw_text(rx, 3, player.main_quest.title(), Color::Yellow);
-            let status = if player.main_quest.completed {
-                "Статус: ЗАВЕРШЕНО (Свободный полет)"
-            } else {
-                "Статус: В ПРОЦЕССЕ"
-            };
+            let status = if player.main_quest.completed { "Статус: ЗАВЕРШЕНО (Свободный полет)" } else { "Статус: В ПРОЦЕССЕ" };
             canvas.draw_text(rx, 4, status, Color::Cyan);
-
             canvas.draw_text(rx, 6, "── ЗАЦЕПКИ И ПОДСКАЗКИ ────────────────────", Color::DarkGrey);
             let mut row = 7;
+            let t = player.main_quest.target_systems;
 
             if player.main_quest.stage == 1 {
-                let s1 = if player.main_quest.ship_repaired { "[+] Корпус корабля восстановлен" } else { "[ ] Починить корпус в Космопорте (>=60%)" };
-                let s2 = if player.main_quest.brain_scanned { "[+] Нейросканирование проведено" } else { "[ ] Проверить память в Медблоке / Пси-зале" };
-                let s3 = "[ ] Расшифровать черный ящик в Науке";
-                canvas.draw_text_clipped(rx, row, text_w, s1, if player.main_quest.ship_repaired { Color::Green } else { Color::White });
-                canvas.draw_text_clipped(rx, row + 1, text_w, s2, if player.main_quest.brain_scanned { Color::Green } else { Color::White });
-                canvas.draw_text_clipped(rx, row + 2, text_w, s3, Color::Grey);
-                row += 4;
-                canvas.draw_text_wrapped(rx, row, text_w, "В памяти уцелел только код 'STARGREP' и следы вражеского обстрела.", Color::DarkGrey);
+                if is_hz {
+                    let s1 = if player.main_quest.brain_scanned { "[+] Грави-зонд установлен в разломе (Ω)" } else { &format!("[ ] Поставить зонд в руинах (Ω): {}", galaxy.systems[t[0]].name) };
+                    let s2 = "[ ] Передать замеры в Научный центр";
+                    canvas.draw_text_clipped(rx, row, text_w, s1, if player.main_quest.brain_scanned { Color::Green } else { Color::White });
+                    canvas.draw_text_clipped(rx, row + 1, text_w, s2, Color::Grey);
+                    row += 3;
+                    canvas.draw_text_wrapped(rx, row, text_w, "Искусственная черная дыра растет. Нужны замеры аномалии с поверхности.", Color::DarkGrey);
+                } else {
+                    let s1 = if player.main_quest.ship_repaired { "[+] Корпус корабля восстановлен" } else { "[ ] Починить корпус в Космопорте (>=60%)" };
+                    let s2 = if player.main_quest.brain_scanned { "[+] Нейросканирование проведено" } else { "[ ] Проверить память в Медблоке / Пси-зале" };
+                    let s3 = "[ ] Расшифровать черный ящик в Науке";
+                    canvas.draw_text_clipped(rx, row, text_w, s1, if player.main_quest.ship_repaired { Color::Green } else { Color::White });
+                    canvas.draw_text_clipped(rx, row + 1, text_w, s2, if player.main_quest.brain_scanned { Color::Green } else { Color::White });
+                    canvas.draw_text_clipped(rx, row + 2, text_w, s3, Color::Grey);
+                    row += 4;
+                    canvas.draw_text_wrapped(rx, row, text_w, "В памяти уцелел только код 'STARGREP' и следы вражеского обстрела.", Color::DarkGrey);
+                }
             } else if player.main_quest.stage == 2 {
-                canvas.draw_text(rx, row, &format!("Собрано фрагментов: {}/5", player.main_quest.keys_count()), Color::Magenta);
+                let lbl = if is_hz { format!("Компоненты Стабилизатора: {}/5", player.main_quest.keys_count()) } else { format!("Собрано фрагментов: {}/5", player.main_quest.keys_count()) };
+                canvas.draw_text(rx, row, &lbl, Color::Magenta);
                 row += 2;
-                let t = player.main_quest.target_systems;
-                let hints = [
-                    format!("1. Руины на мертвой планете: {}", galaxy.systems[t[0]].name),
-                    format!("2. Архив Киборгов: {}", galaxy.systems[t[1]].name),
-                    format!("3. Черный рынок (Рептилоиды): {}", galaxy.systems[t[2]].name),
-                    format!("4. Капсула (Псионики): {}", galaxy.systems[t[3]].name),
-                    format!("5. Перехватчик (Инсектоиды): {}", galaxy.systems[t[4]].name),
-                ];
+                let hints = if is_hz {
+                    [
+                        format!("1. Реактор (мертвая пл.): {}", galaxy.systems[t[0]].name),
+                        format!("2. Ядро (Киборги, Наука): {}", galaxy.systems[t[1]].name),
+                        format!("3. Сплав (Рептилоиды, Ч.рынок): {}", galaxy.systems[t[2]].name),
+                        format!("4. Нейтрализатор (Псионики): {}", galaxy.systems[t[3]].name),
+                        format!("5. Фокусировщик (Инсектоиды): {}", galaxy.systems[t[4]].name),
+                    ]
+                } else {
+                    [
+                        format!("1. Руины на мертвой планете: {}", galaxy.systems[t[0]].name),
+                        format!("2. Архив Киборгов: {}", galaxy.systems[t[1]].name),
+                        format!("3. Черный рынок (Рептилоиды): {}", galaxy.systems[t[2]].name),
+                        format!("4. Капсула (Псионики): {}", galaxy.systems[t[3]].name),
+                        format!("5. Перехватчик (Инсектоиды): {}", galaxy.systems[t[4]].name),
+                    ]
+                };
                 for (idx, h) in hints.iter().enumerate() {
                     let done = player.main_quest.keys_collected[idx];
                     let col = if done { Color::Green } else { Color::White };
@@ -166,6 +183,8 @@ pub fn draw_right_panel(
             } else {
                 let goal = if player.main_quest.completed {
                     "Угроза устранена. Вся галактика открыта для свободного полета."
+                } else if is_hz {
+                    "Найдите через поиск [/] систему 'Горизонт-0' и запустите Стабилизатор."
                 } else {
                     "Найдите через поиск [/] систему 'Колыбель' и остановите Древний ИИ."
                 };
@@ -173,7 +192,8 @@ pub fn draw_right_panel(
             }
 
             if player.main_quest.ai_revealed && row + 2 < map_h - 3 {
-                canvas.draw_text(rx, row, "Враг: Древний ИИ (6-я фракция)", Color::Red);
+                let enemy_txt = if is_hz { "Враг: Культ Бездны (Фанатики)" } else { "Враг: Древний ИИ (6-я фракция)" };
+                canvas.draw_text(rx, row, enemy_txt, Color::Red);
                 row += 2;
             }
 
@@ -288,7 +308,11 @@ pub fn draw_right_panel(
 
             let anom_col = if player.sys_ai > 0 { Color::Red } else { Color::DarkGreen };
             let anom_lbl = if player.main_quest.ai_revealed {
-                "Аномальная угроза: Древний ИИ"
+                if player.main_quest.scenario == StoryScenario::EventHorizon {
+                    "Аномальная угроза: Культ Бездны"
+                } else {
+                    "Аномальная угроза: Древний ИИ"
+                }
             } else {
                 "Аномальная угроза: ???"
             };

@@ -7,6 +7,7 @@ use crate::equipment::{
     HandItem, HandShieldKind, HeroWeaponKind, MissileKind, RoverShieldKind,
     RoverWeaponKind, ShipShieldKind, ShipWeaponKind, SuitKind,
 };
+use crate::options::StoryScenario;
 use crate::player::{AugMode, PlayerState};
 use crate::world::{Galaxy, Race};
 
@@ -38,6 +39,10 @@ lines.push(format!(
         player.hero.health, player.hero.max_health,
         player.hero.strength, player.hero.endurance,
         player.hero.reaction, player.hero.psi, aug_id
+    ));
+    lines.push(format!(
+        "SCENARIO={}",
+        if player.main_quest.scenario == StoryScenario::EventHorizon { 1 } else { 0 }
     ));
     lines.push(format!(
         "QUEST={},{},{},{}",
@@ -125,15 +130,18 @@ lines.push(format!(
 pub fn load_game() -> Result<(Galaxy, PlayerState, u32), String> {
     let content = fs::read_to_string(SAVE_FILE).map_err(|_| "Файл сохранения не найден.".to_string())?;
     let mut seed: u64 = 42_007;
+    let mut is_horizon = false;
     for line in content.lines() {
         if let Some(v) = line.strip_prefix("SEED=") {
             seed = v.parse().unwrap_or(seed);
-            break;
+        } else if let Some(v) = line.strip_prefix("SCENARIO=") {
+            is_horizon = v.trim() == "1";
         }
     }
-    let galaxy = Galaxy::generate(seed);
+    let scenario = if is_horizon { StoryScenario::EventHorizon } else { StoryScenario::EchoProtocol };
+    let galaxy = Galaxy::generate_with_scenario(seed, is_horizon);
     let mut turn: u32 = 1;
-    let mut player = PlayerState::new(0, &galaxy);
+    let mut player = PlayerState::new_with_scenario(0, &galaxy, scenario);
     player.contracts.clear();
     player.notes.clear();
 
@@ -322,7 +330,22 @@ pub fn draw_main_menu(canvas: &mut Canvas, cols: usize, rows: usize, is_start_sc
         canvas.draw_text_clipped(bx + 2, by + 14, box_w - 4, status_msg, Color::Yellow);
     }
 }
-pub fn draw_ending_choice(canvas: &mut Canvas, map_w: usize, map_h: usize) {
+pub fn draw_ending_choice(canvas: &mut Canvas, map_w: usize, map_h: usize, is_horizon: bool) {
+    if is_horizon {
+        canvas.draw_box(0, 0, map_w, map_h, "ТЕРМИНАЛ СТАБИЛИЗАТОРА «ГОРИЗОНТ-0» — ФИНАЛ", Color::Magenta);
+        canvas.draw_text(4, 3, "Верховный Пророк повержен. Стабилизатор Сингулярности подключен к ядру.", Color::White);
+        canvas.draw_text(4, 4, "Вы в шаге от горизонта событий. Выберите судьбу сектора:", Color::Grey);
+
+        canvas.draw_text(4, 7, "[1] ЗАПУСТИТЬ СТАБИЛИЗАТОР (Спасение сектора)", Color::Green);
+        canvas.draw_text(8, 8, "Черная дыра нейтрализована. Все 5 рас заключают мир (+30 реп., +1500 кр.).", Color::Grey);
+
+        canvas.draw_text(4, 11, "[2] ПОГЛОТИТЬ ИМПУЛЬС СИНГУЛЯРНОСТИ (Путь Силы)", Color::Cyan);
+        canvas.draw_text(8, 12, "Усилить корабль и тело энергией дыры (+3 ко всем статам, +30 HP/бак).", Color::Grey);
+
+        canvas.draw_text(4, 15, "[3] ПРОДАТЬ ТЕХНОЛОГИЮ ЧЕРНОМУ РЫНКУ (Путь Магната)", Color::Yellow);
+        canvas.draw_text(8, 16, "Передать контроль корпорациям контрабандистов (+3500 кр., -20 реп.).", Color::Grey);
+        return;
+    }
     canvas.draw_box(0, 0, map_w, map_h, "ТЕРМИНАЛ ЯДРА «КОЛЫБЕЛИ» — ФИНАЛ", Color::Magenta);
     canvas.draw_text(4, 3, "Память полностью восстановлена. Вы — последний командир Хранителей.", Color::White);
     canvas.draw_text(4, 4, "Главный реактор Древнего ИИ перед вами. Выберите судьбу галактики:", Color::Grey);
@@ -338,6 +361,41 @@ pub fn draw_ending_choice(canvas: &mut Canvas, map_w: usize, map_h: usize) {
 }
 
 pub fn apply_ending_choice(choice: u8, player: &mut PlayerState, log: &mut Vec<String>) -> bool {
+    if player.main_quest.scenario == StoryScenario::EventHorizon {
+        match choice {
+            1 => {
+                player.main_quest.completed = true;
+                player.ship.credits += 1500;
+                for r in &mut player.reputation { *r += 30; }
+                player.notes.push("ФИНАЛ: Черная дыра стабилизирована. Сектор спасен.".to_string());
+                log.push("ПОБЕДА! Черная дыра нейтрализована (+1500 кр., +30 реп.). Открыт свободный полет!".to_string());
+                return true;
+            }
+            2 => {
+                player.main_quest.completed = true;
+                player.hero.strength += 3;
+                player.hero.endurance += 3;
+                player.hero.reaction += 3;
+                player.hero.psi += 3;
+                player.ship.max_hull += 30;
+                player.ship.hull = player.ship.max_hull;
+                player.ship.max_fuel += 30;
+                player.ship.fuel = player.ship.max_fuel;
+                player.notes.push("ФИНАЛ: Энергия сингулярности впитана в корабль и тело.".to_string());
+                log.push("ПОБЕДА! Сила сингулярности ваша (+3 статы, +30 HP/бак). Свободный полет!".to_string());
+                return true;
+            }
+            3 => {
+                player.main_quest.completed = true;
+                player.ship.credits += 3500;
+                for r in &mut player.reputation { *r -= 20; }
+                player.notes.push("ФИНАЛ: Координаты и технологии проданы синдикатам за 3500 кр.".to_string());
+                log.push("ПОБЕДА! Технология продана (+3500 кр.). Вся галактика открыта для фриплея!".to_string());
+                return true;
+            }
+            _ => return false,
+        }
+    }
     match choice {
         1 => {
             player.main_quest.completed = true;
