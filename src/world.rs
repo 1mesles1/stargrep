@@ -1,4 +1,5 @@
 use crossterm::style::Color;
+use crate::options::Lang;
 
 pub const SYSTEM_COUNT: usize = 120;
 
@@ -63,6 +64,18 @@ impl Race {
         }
     }
 
+    pub fn name_lang(self, lang: Lang) -> &'static str {
+        if lang == Lang::Ru { return self.name(); }
+        match self {
+            Race::Humans => "Humans",
+            Race::Cyborgs => "Cyborgs",
+            Race::Reptilians => "Reptilians",
+            Race::Insectoids => "Insectoids",
+            Race::Psionics => "Psionics",
+            Race::AncientAI => "Ancient AI",
+        }
+    }
+
     pub fn color(self) -> Color {
         match self {
             Race::Humans => Color::Cyan,
@@ -108,6 +121,25 @@ impl BuildingKind {
             BuildingKind::BlackMarket,
             BuildingKind::Bank,
         ]
+    }
+
+    pub fn label_lang(self, lang: Lang) -> (&'static str, &'static str, Color) {
+        if lang == Lang::Ru { return self.label(); }
+        match self {
+            BuildingKind::Spaceport => ("SPACEPORT", "Spaceport", Color::Cyan),
+            BuildingKind::Shipyard => ("SHIPYARD", "Shipyard", Color::Blue),
+            BuildingKind::Armory => ("ARMORY", "Armory", Color::Red),
+            BuildingKind::SciCenter => ("SCIENCE", "Science Center", Color::Magenta),
+            BuildingKind::Bar => ("BAR", "Space Bar", Color::Yellow),
+            BuildingKind::Exchange => ("EXCHANGE", "Trade Exchange", Color::Green),
+            BuildingKind::Medbay => ("MEDBAY", "Medbay (Implants)", Color::White),
+            BuildingKind::PsiSanctum => ("PSI-HALL", "Psi Sanctum", Color::DarkMagenta),
+            BuildingKind::Hotel => ("HOTEL", "Hotel", Color::DarkCyan),
+            BuildingKind::Admin => ("ADMIN", "Administration", Color::Grey),
+            BuildingKind::BlackMarket => ("B.MARKET", "Black Market", Color::DarkRed),
+            BuildingKind::Bank => ("BANK", "Bank", Color::DarkGreen),
+            BuildingKind::Palace => ("PALACE", "Personal Palace", Color::Yellow),
+        }
     }
 
     pub fn label(self) -> (&'static str, &'static str, Color) {
@@ -326,6 +358,21 @@ pub struct Galaxy {
     pub systems: Vec<StarSystem>,
 }
 
+const STAR_NAMES_EN: [&str; 120] = [
+    "Sol", "Sirius", "Vega", "Altair", "Rigel", "Betelgeuse", "Antares", "Aldebaran", "Spica", "Pollux",
+    "Castor", "Deneb", "Regulus", "Procyon", "Capella", "Arcturus", "Canopus", "Achernar", "Hadar", "Acrux",
+    "Mimosa", "Bellatrix", "Elnath", "Alnilam", "Alnitak", "Saiph", "Mintaka", "Mirfak", "Algol", "Almach",
+    "Hamal", "Sheratan", "Mesarthim", "Menkar", "Mira", "Diphda", "Baten", "Acamar", "Zaurak", "Rana",
+    "Cursa", "Arneb", "Nihal", "Phact", "Wazn", "Naos", "Suhail", "Avior", "Miaplacidus", "Aspidiske",
+    "Regor", "Alsephina", "Tureis", "Asmidiske", "Markab", "Scheat", "Algenib", "Enif", "Homam", "Matar",
+    "Biham", "Sadalmelik", "Sadalsuud", "Sadachbia", "Ancha", "Skat", "Fomalhaut", "Ankaa", "Alnair", "Peacock",
+    "Atria", "Shaula", "Lesath", "Sargas", "Dschubba", "Acrab", "Sabik", "Rasalhague", "Cebalrai", "Yed",
+    "Kornephoros", "Rasalgethi", "Sarin", "Maasym", "Unukalhai", "Alyah", "Alphecca", "Nusakan", "Gemma", "Izar",
+    "Muphrid", "Seginus", "Nekkar", "Alkalurops", "Thuban", "Edasich", "Rastaban", "Eltanin", "Altais", "Aldhibah",
+    "Kochab", "Pherkad", "Yildun", "Polaris", "Errai", "Alfirk", "Alderamin", "Kurhah", "Alwaid", "Kuma",
+    "Gianfar", "Arrakis", "Grumium", "Tyl", "Nodus", "Athebyne", "Dziban", "Alruba", "Fafnir", "Cradle",
+];
+
 const STAR_NAMES: [&str; 120] = [
     "Альфа", "Вега", "Сириус", "Альтаир", "Ригель", "Бетельгейзе", "Арктур", "Капелла",
     "Процион", "Ахернар", "Хадар", "Акрукс", "Антарес", "Спика", "Поллукс", "Фомальгаут",
@@ -345,19 +392,16 @@ const STAR_NAMES: [&str; 120] = [
 ];
 
 impl Galaxy {
-    pub fn generate_with_scenario(seed: u64, is_horizon: bool) -> Self {
+    pub fn generate_full(seed: u64, is_horizon: bool, is_en: bool) -> Self {
         let mut rng = SeedRng::new(seed);
-        let galaxy_names = [
-            "Сектор Эридана",
-            "Рукав Персея",
-            "Скопление Гидры",
-            "Предел Андромеды",
-            "Туманность Ориона",
-            "Сектор Центавра",
-        ];
+        let galaxy_names = if is_en {
+            ["Eridanus Sector", "Perseus Arm", "Hydra Cluster", "Andromeda Rim", "Orion Nebula", "Centauri Sector"]
+        } else {
+            ["Сектор Эридана", "Рукав Персея", "Скопление Гидры", "Предел Андромеды", "Туманность Ориона", "Сектор Центавра"]
+        };
         let g_name = galaxy_names[(rng.next_u64() as usize) % galaxy_names.len()].to_string();
 
-        let mut names_pool = STAR_NAMES.to_vec();
+        let mut names_pool = if is_en { STAR_NAMES_EN.to_vec() } else { STAR_NAMES.to_vec() };
         for i in (1..names_pool.len()).rev() {
             let j = (rng.next_u64() as usize) % (i + 1);
             names_pool.swap(i, j);
@@ -385,7 +429,7 @@ impl Galaxy {
             }
 
             let is_citadel = i == SYSTEM_COUNT - 1;
-            let name = if is_citadel { if is_horizon { "Горизонт-0".to_string() } else { "Колыбель".to_string() } } else { names_pool[i].to_string() };
+            let name = if is_citadel { if is_horizon { "Horizon-0".to_string() } else if is_en { "Cradle".to_string() } else { "Колыбель".to_string() } } else { names_pool[i].to_string() };
 
             let (race, planet_count, inhabited_target, ai_threat) = if i == 0 {
                 (Race::Humans, 2, 1, 1)
@@ -432,7 +476,11 @@ impl Galaxy {
         Self { seed, name: g_name, systems }
     }
 
+    pub fn generate_with_scenario(seed: u64, is_horizon: bool) -> Self {
+        Self::generate_full(seed, is_horizon, false)
+    }
+
     pub fn generate(seed: u64) -> Self {
-        Self::generate_with_scenario(seed, false)
+        Self::generate_full(seed, false, false)
     }
 }

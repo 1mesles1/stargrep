@@ -1,3 +1,4 @@
+use crate::options::{tr_log, Lang};
 use crossterm::event::KeyCode;
 use crossterm::style::Color;
 use crate::canvas::Canvas;
@@ -26,6 +27,7 @@ pub struct CombatState {
     pub enemy_max_hp: i32,
     pub enemy_dmg: i32,
     pub is_unknown_ai: bool,
+    pub is_en: bool,
     pub boss_tag: Option<u8>, // 1: 5-й ключ, 2: Страж Колыбели, 3: Финальный босс
     pub reward_credits: i32,
     pub combat_log: Vec<String>,
@@ -33,16 +35,24 @@ pub struct CombatState {
 }
 
 impl CombatState {
-    pub fn new_space(seed: u64, _sector_race: Race, ai_revealed: bool, force_ai: bool, is_horizon: bool) -> Self {
+    pub fn new_space(seed: u64, _sector_race: Race, ai_revealed: bool, force_ai: bool, is_horizon: bool, is_en: bool) -> Self {
         let mut rng = SeedRng::new(seed);
         let is_ai = force_ai;
         let (name, hp, dmg, reward) = if is_ai {
-            let label = if is_horizon {
-                if ai_revealed { "Рейдер Культа Бездны" } else { "Черный клипер фанатиков" }
-            } else if ai_revealed { "Перехватчик Древнего ИИ" } else { "Неопознанный черный дрон" };
+            let label = match (is_horizon, ai_revealed, is_en) {
+                (true, true, true) => "Void Cult Raider",
+                (true, false, true) => "Black Fanatic Clipper",
+                (true, true, false) => "Рейдер Культа Бездны",
+                (true, false, false) => "Черный клипер фанатиков",
+                (false, true, true) => "Ancient AI Interceptor",
+                (false, false, true) => "Unidentified Black Drone",
+                (false, true, false) => "Перехватчик Древнего ИИ",
+                (false, false, false) => "Неопознанный черный дрон",
+            };
             (label.to_string(), rng.range(50, 80), rng.range(10, 16), rng.range(130, 210))
         } else {
-            ("Пиратский корвет «Корсар»".to_string(), rng.range(40, 65), rng.range(8, 13), rng.range(90, 150))
+            let p_name = if is_en { "Pirate Corvette «Corsair»" } else { "Пиратский корвет «Корсар»" };
+            (p_name.to_string(), rng.range(40, 65), rng.range(8, 13), rng.range(90, 150))
         };
 
         Self {
@@ -52,23 +62,31 @@ impl CombatState {
             enemy_max_hp: hp,
             enemy_dmg: dmg,
             is_unknown_ai: is_ai,
+            is_en,
             boss_tag: None,
             reward_credits: reward,
-            combat_log: vec![format!("ТРЕВОГА! На курс перехвата вышел: {}.", name)],
+            combat_log: vec![if name.is_ascii() { format!("ALERT! Intercepting vessel: {}.", name) } else { if is_en { format!("ALERT! Intercepting vessel: {}.", name) } else { format!("ТРЕВОГА! На курс перехвата вышел: {}.", name) } }],
             rng,
         }
     }
 
-    pub fn new_personal(seed: u64, ai_revealed: bool, is_horizon: bool) -> Self {
+    pub fn new_personal(seed: u64, ai_revealed: bool, is_horizon: bool, is_en: bool) -> Self {
         let mut rng = SeedRng::new(seed);
         let is_ai = rng.chance(45);
         let (name, hp, dmg, reward) = if is_ai {
-            let label = if is_horizon {
-                if ai_revealed { "Фанатик-аколит Культа Бездны" } else { "Сектант в багровом плаще" }
-            } else if ai_revealed { "Штурмовой синтетик ИИ" } else { "Неизвестный кибер-агент в плаще" };
+            let label = match (is_horizon, ai_revealed, is_en) {
+                (true, true, true) => "Void Cult Zealot Acolyte",
+                (true, false, true) => "Crimson-Cloaked Cultist",
+                (true, true, false) => "Фанатик-аколит Культа Бездны",
+                (true, false, false) => "Сектант в багровом плаще",
+                (false, true, true) => "AI Assault Synthetic",
+                (false, false, true) => "Cloaked Cyber-Agent",
+                (false, true, false) => "Штурмовой синтетик ИИ",
+                (false, false, false) => "Неизвестный кибер-агент в плаще",
+            };
             (label.to_string(), rng.range(42, 65), rng.range(9, 15), rng.range(100, 160))
         } else {
-            ("Наемник синдиката".to_string(), rng.range(35, 55), rng.range(7, 12), rng.range(70, 120))
+            (if is_en { "Syndicate Mercenary".to_string() } else { "Наемник синдиката".to_string() }, rng.range(35, 55), rng.range(7, 12), rng.range(70, 120))
         };
 
         Self {
@@ -78,18 +96,26 @@ impl CombatState {
             enemy_max_hp: hp,
             enemy_dmg: dmg,
             is_unknown_ai: is_ai,
+            is_en,
             boss_tag: None,
             reward_credits: reward,
-            combat_log: vec![format!("ЗАСАДА! Путь преградил: {}.", name)],
+            combat_log: vec![if is_en { format!("AMBUSH! Path blocked by: {}.", name) } else { format!("ЗАСАДА! Путь преградил: {}.", name) }],
             rng,
         }
     }
 
-    pub fn new_rover(seed: u64, ai_revealed: bool, is_horizon: bool) -> Self {
+    pub fn new_rover(seed: u64, ai_revealed: bool, is_horizon: bool, is_en: bool) -> Self {
         let mut rng = SeedRng::new(seed);
-        let name = if is_horizon {
-            if ai_revealed { "Боевой штурмовик Культа Бездны" } else { "Вооруженный мародер-культист" }
-        } else if ai_revealed { "Охранный дрон Древнего ИИ" } else { "Древний автоматический турель-бот" };
+        let name = match (is_horizon, ai_revealed, is_en) {
+            (true, true, true) => "Void Cult Shock Trooper",
+            (true, false, true) => "Armed Cult Marauder",
+            (true, true, false) => "Боевой штурмовик Культа Бездны",
+            (true, false, false) => "Вооруженный мародер-культист",
+            (false, true, true) => "Ancient AI Security Drone",
+            (false, false, true) => "Ancient Auto-Turret Bot",
+            (false, true, false) => "Охранный дрон Древнего ИИ",
+            (false, false, false) => "Древний автоматический турель-бот",
+        };
         let hp = rng.range(38, 60);
         let dmg = rng.range(8, 14);
         let reward = rng.range(95, 155);
@@ -101,9 +127,10 @@ impl CombatState {
             enemy_max_hp: hp,
             enemy_dmg: dmg,
             is_unknown_ai: true,
+            is_en,
             boss_tag: None,
             reward_credits: reward,
-            combat_log: vec![format!("КОНТАКТ! Из-за скал вышел: {}.", name)],
+            combat_log: vec![if is_en { format!("CONTACT! Emerged from the rocks: {}.", name) } else { format!("КОНТАКТ! Из-за скал вышел: {}.", name) }],
             rng,
         }
     }
@@ -115,35 +142,35 @@ impl CombatState {
                 kind: CombatKind::Space,
                 enemy_name: format!("Пиратский фрегат эскадры ({}/3)", wave),
                 enemy_hp: 65, enemy_max_hp: 65, enemy_dmg: 12,
-                is_unknown_ai: false, boss_tag: Some(10), reward_credits: 120,
+                is_unknown_ai: false, is_en: false, boss_tag: Some(10), reward_credits: 120,
                 combat_log: vec![format!("ЭСКАДРА ПИРАТОВ: В бой вступает корабль {}/3!", wave)], rng,
             },
             1 => Self {
                 kind: CombatKind::Space,
                 enemy_name: "Мятежный крейсер-прототип «Титан»".to_string(),
                 enemy_hp: 115, enemy_max_hp: 115, enemy_dmg: 17,
-                is_unknown_ai: false, boss_tag: Some(11), reward_credits: 350,
+                is_unknown_ai: false, is_en: false, boss_tag: Some(11), reward_credits: 350,
                 combat_log: vec!["ПРОТОТИП КИБОРГОВ: Обнаружена цель, открываю огонь!".to_string()], rng,
             },
             2 => Self {
                 kind: CombatKind::Personal,
                 enemy_name: "Вожак наемников-предателей".to_string(),
                 enemy_hp: 95, enemy_max_hp: 95, enemy_dmg: 15,
-                is_unknown_ai: false, boss_tag: Some(12), reward_credits: 250,
+                is_unknown_ai: false, is_en: false, boss_tag: Some(12), reward_credits: 250,
                 combat_log: vec!["ДУЭЛЬ РЕПТИЛОИДОВ: Докажи свою силу в бою!".to_string()], rng,
             },
             3 => Self {
                 kind: CombatKind::Rover,
                 enemy_name: "Тяжелый робот-терраформер".to_string(),
                 enemy_hp: 55, enemy_max_hp: 55, enemy_dmg: 11,
-                is_unknown_ai: false, boss_tag: Some(13), reward_credits: 90,
+                is_unknown_ai: false, is_en: false, boss_tag: Some(13), reward_credits: 90,
                 combat_log: vec!["СБОЙНЫЙ ТЕРРАФОРМЕР: Угроза протоколу!".to_string()], rng,
             },
             _ => Self {
                 kind: CombatKind::Personal,
                 enemy_name: "Фантом Пустоты (Испытание Псиоников)".to_string(),
                 enemy_hp: 100, enemy_max_hp: 100, enemy_dmg: 15,
-                is_unknown_ai: true, boss_tag: Some(14), reward_credits: 250,
+                is_unknown_ai: true, is_en: false, boss_tag: Some(14), reward_credits: 250,
                 combat_log: vec!["ИСПЫТАНИЕ ПУСТОТЫ: Твой разум будет проверен!".to_string()], rng,
             },
         }
@@ -158,6 +185,7 @@ impl CombatState {
             enemy_max_hp: 90,
             enemy_dmg: 15,
             is_unknown_ai: true,
+            is_en: false,
             boss_tag: Some(1),
             reward_credits: 300,
             combat_log: vec!["ПЕРЕХВАТ! Обнаружен носитель 5-го фрагмента памяти!".to_string()],
@@ -174,6 +202,7 @@ impl CombatState {
             enemy_max_hp: 120,
             enemy_dmg: 18,
             is_unknown_ai: true,
+            is_en: false,
             boss_tag: Some(2),
             reward_credits: 500,
             combat_log: vec!["ТРЕВОГА! Орбиту Колыбели защищает дредноут Древнего ИИ!".to_string()],
@@ -190,6 +219,7 @@ impl CombatState {
             enemy_max_hp: 110,
             enemy_dmg: 16,
             is_unknown_ai: true,
+            is_en: false,
             boss_tag: Some(3),
             reward_credits: 0,
             combat_log: vec!["ЯДРО КОЛЫБЕЛИ: «Ты не остановишь пробуждение, Хранитель...»".to_string()],
@@ -197,11 +227,12 @@ impl CombatState {
         }
     }
 
-    pub fn draw(&self, canvas: &mut Canvas, map_w: usize, map_h: usize, player: &PlayerState) {
+    pub fn draw(&self, canvas: &mut Canvas, map_w: usize, map_h: usize, player: &PlayerState, lang: Lang) {
+        let is_en = lang == Lang::En;
         let title = match self.kind {
-            CombatKind::Space => "ПОШАГОВЫЙ КОСМИЧЕСКИЙ БОЙ",
-            CombatKind::Personal => "ЛИЧНАЯ ТАКТИЧЕСКАЯ СТЫЧКА",
-            CombatKind::Rover => "БОЙ ВЕЗДЕХОДА НА ПОВЕРХНОСТИ",
+            CombatKind::Space => if is_en { "TURN-BASED SPACE COMBAT" } else { "ПОШАГОВЫЙ КОСМИЧЕСКИЙ БОЙ" },
+            CombatKind::Personal => if is_en { "PERSONAL TACTICAL FIREFIGHT" } else { "ЛИЧНАЯ ТАКТИЧЕСКАЯ СТЫЧКА" },
+            CombatKind::Rover => if is_en { "SURFACE ROVER COMBAT" } else { "БОЙ ВЕЗДЕХОДА НА ПОВЕРХНОСТИ" },
         };
         canvas.draw_box(0, 0, map_w, map_h, title, Color::Red);
 
@@ -218,59 +249,59 @@ impl CombatState {
             }
         }
 
-        canvas.draw_text(4, 3, &format!("Противник: {}", self.enemy_name), Color::Red);
-        canvas.draw_text(4, 4, &format!("Прочность / HP: {}/{}", self.enemy_hp.max(0), self.enemy_max_hp), Color::Yellow);
+        canvas.draw_text(4, 3, &if is_en { format!("Enemy: {}", tr_log(&self.enemy_name, lang)) } else { format!("Противник: {}", self.enemy_name) }, Color::Red);
+        canvas.draw_text(4, 4, &if is_en { format!("Hull / HP: {}/{}", self.enemy_hp.max(0), self.enemy_max_hp) } else { format!("Прочность / HP: {}/{}", self.enemy_hp.max(0), self.enemy_max_hp) }, Color::Yellow);
 
         let (p_hp, p_max, gear_info) = match self.kind {
             CombatKind::Space => (
                 player.ship.hull,
                 player.ship.max_hull,
-                format!("Урон: {} | Щит: {}", player.ship_gear.weapon_damage(), player.ship_gear.defense()),
+                if is_en { format!("Dmg: {} | Shield: {}", player.ship_gear.weapon_damage(), player.ship_gear.defense()) } else { format!("Урон: {} | Щит: {}", player.ship_gear.weapon_damage(), player.ship_gear.defense()) },
             ),
             CombatKind::Personal => (
                 player.hero.health,
                 player.hero.max_health,
-                format!("Урон: {} | Защита: {}", player.hero_gear.total_weapon_damage() + player.hero.strength, player.hero_gear.total_defense()),
+                if is_en { format!("Dmg: {} | Armor: {}", player.hero_gear.total_weapon_damage() + player.hero.strength, player.hero_gear.total_defense()) } else { format!("Урон: {} | Защита: {}", player.hero_gear.total_weapon_damage() + player.hero.strength, player.hero_gear.total_defense()) },
             ),
             CombatKind::Rover => (
                 player.ship.rover_charge,
                 100,
-                format!("Урон: {} | Щит: {}", player.rover_gear.damage(), player.rover_gear.defense()),
+                if is_en { format!("Dmg: {} | Shield: {}", player.rover_gear.damage(), player.rover_gear.defense()) } else { format!("Урон: {} | Щит: {}", player.rover_gear.damage(), player.rover_gear.defense()) },
             ),
         };
-        canvas.draw_text(4, 10, &format!("Ваше состояние: {}/{} ({})", p_hp, p_max, gear_info), Color::Green);
+        canvas.draw_text(4, 10, &if is_en { format!("Your status: {}/{} ({})", p_hp, p_max, gear_info) } else { format!("Ваше состояние: {}/{} ({})", p_hp, p_max, gear_info) }, Color::Green);
 
-        canvas.draw_text(4, 12, "── ХОД СРАЖЕНИЯ ───────────────────────────", Color::DarkGrey);
+        canvas.draw_text(4, 12, if is_en { "── COMBAT LOG ─────────────────────────────" } else { "── ХОД СРАЖЕНИЯ ───────────────────────────" }, Color::DarkGrey);
         for (i, line) in self.combat_log.iter().rev().take(4).rev().enumerate() {
-            canvas.draw_text_clipped(4, 13 + i, map_w.saturating_sub(8), line, Color::White);
+            canvas.draw_text_clipped(4, 13 + i, map_w.saturating_sub(8), &tr_log(line, lang), Color::White);
         }
 
         let act3 = match self.kind {
             CombatKind::Space => {
                 if let (Some(m), cnt) = (player.ship_gear.missile_type, player.ship_gear.missile_count) {
                     if cnt > 0 {
-                        format!("[3] Пуск: {} (урон {}, ост. {}/3)", m.stats().0, m.stats().1, cnt)
+                        if is_en { format!("[3] Fire: {} (dmg {}, left {}/3)", m.stats_lang(lang).0, m.stats_lang(lang).1, cnt) } else { format!("[3] Пуск: {} (урон {}, ост. {}/3)", m.stats().0, m.stats().1, cnt) }
                     } else {
-                        "[3] Противозенитный маневр (ракеты кончились)".to_string()
+                        if is_en { "[3] Evasive maneuver (no missiles left)".to_string() } else { "[3] Противозенитный маневр (ракеты кончились)".to_string() }
                     }
                 } else {
-                    "[3] Противозенитный маневр (-60% урона)".to_string()
+                    if is_en { "[3] Evasive maneuver (-60% damage)" } else { "[3] Противозенитный маневр (-60% урона)" }.to_string()
                 }
             }
             CombatKind::Personal => {
                 if player.hero.aug_mode == AugMode::PsiCrystals {
-                    "[3] Пси-импульс (урон от Пси сквозь броню)".to_string()
+                    if is_en { "[3] Psi-pulse (Psi dmg piercing armor)".to_string() } else { "[3] Пси-импульс (урон от Пси сквозь броню)".to_string() }
                 } else {
-                    "[3] Глухая оборона щитом/укрытием (-60% урона)".to_string()
+                    if is_en { "[3] Take cover / raise shield (-60% damage)".to_string() } else { "[3] Глухая оборона щитом/укрытием (-60% урона)".to_string() }
                 }
             }
-            CombatKind::Rover => "[3] Форсаж орудия (+40% урона, -5% заряда батареи)".to_string(),
+            CombatKind::Rover => if is_en { "[3] Weapon overcharge (+40% dmg, -5% battery)".to_string() } else { "[3] Форсаж орудия (+40% урона, -5% заряда батареи)".to_string() },
         };
 
-        canvas.draw_text(4, map_h.saturating_sub(8), "[1] Стандартный залп / выстрел", Color::Cyan);
-        canvas.draw_text(4, map_h.saturating_sub(6), "[2] Прицельная атака (высокий урон, риск промаха)", Color::Yellow);
+        canvas.draw_text(4, map_h.saturating_sub(8), if is_en { "[1] Standard volley / shot" } else { "[1] Стандартный залп / выстрел" }, Color::Cyan);
+        canvas.draw_text(4, map_h.saturating_sub(6), if is_en { "[2] Aimed attack (high damage, miss risk)" } else { "[2] Прицельная атака (высокий урон, риск промаха)" }, Color::Yellow);
         canvas.draw_text(4, map_h.saturating_sub(4), &act3, Color::Magenta);
-        canvas.draw_text(4, map_h.saturating_sub(2), "[4] Попытка выйти из боя (зависит от Реакции)", Color::Grey);
+        canvas.draw_text(4, map_h.saturating_sub(2), if is_en { "[4] Attempt to retreat (depends on Reaction)" } else { "[4] Попытка выйти из боя (зависит от Реакции)" }, Color::Grey);
     }
     pub fn handle_key(
         &mut self,
@@ -299,16 +330,16 @@ impl CombatState {
             1 => {
                 let dmg = (base_atk + self.rng.range(-2, 3)).max(2);
                 self.enemy_hp -= dmg;
-                self.combat_log.push(format!("Вы нанесли {} ед. урона.", dmg));
+                self.combat_log.push(if self.is_en { format!("You dealt {} damage.", dmg) } else { format!("Вы нанесли {} ед. урона.", dmg) });
             }
             2 => {
                 let hit_chance = (55 + player.hero.reaction * 4).min(92);
                 if self.rng.chance(hit_chance) {
                     let dmg = (base_atk as f32 * 1.6) as i32;
                     self.enemy_hp -= dmg;
-                    self.combat_log.push(format!("КРИТИЧЕСКОЕ ПОПАДАНИЕ! Урон: {} ед.", dmg));
+                    self.combat_log.push(if self.is_en { format!("CRITICAL HIT! Dealt {} damage.", dmg) } else { format!("КРИТИЧЕСКОЕ ПОПАДАНИЕ! Урон: {} ед.", dmg) });
                 } else {
-                    self.combat_log.push("Промах! Противник уклонился от выстрела.".to_string());
+                    self.combat_log.push(if self.is_en { "Miss! Enemy evaded your shot.".to_string() } else { "Промах! Противник уклонился от выстрела.".to_string() });
                 }
             }
             3 => match self.kind {
@@ -318,24 +349,24 @@ impl CombatState {
                             player.ship_gear.missile_count -= 1;
                             let m_dmg = m.stats().1;
                             self.enemy_hp -= m_dmg;
-                            self.combat_log.push(format!("ПУСК РАКЕТЫ! {} нанесла {} урона!", m.stats().0, m_dmg));
+                            self.combat_log.push(if self.is_en { format!("MISSILE LAUNCH! {} dealt {} damage!", m.stats_lang(Lang::En).0, m_dmg) } else { format!("ПУСК РАКЕТЫ! {} нанесла {} урона!", m.stats().0, m_dmg) });
                         } else {
                             defense_mult = 0.4;
-                            self.combat_log.push("Ракет нет — выполнен защитный маневр.".to_string());
+                            self.combat_log.push(if self.is_en { "Out of missiles — performed evasive maneuver.".to_string() } else { "Ракет нет — выполнен защитный маневр.".to_string() });
                         }
                     } else {
                         defense_mult = 0.4;
-                        self.combat_log.push("Выполнен противозенитный маневр.".to_string());
+                        self.combat_log.push(if self.is_en { "Performed evasive maneuver.".to_string() } else { "Выполнен противозенитный маневр.".to_string() });
                     }
                 }
                 CombatKind::Personal => {
                     if player.hero.aug_mode == AugMode::PsiCrystals {
                         let psi_dmg = 10 + player.hero.psi * 3;
                         self.enemy_hp -= psi_dmg;
-                        self.combat_log.push(format!("ПСИ-ИМПУЛЬС! Ментальный удар нанес {} урона.", psi_dmg));
+                        self.combat_log.push(if self.is_en { format!("PSI-PULSE! Mental strike dealt {} damage.", psi_dmg) } else { format!("ПСИ-ИМПУЛЬС! Ментальный удар нанес {} урона.", psi_dmg) });
                     } else {
                         defense_mult = 0.4;
-                        self.combat_log.push("Вы укрылись за щитом и заняли оборону.".to_string());
+                        self.combat_log.push(if self.is_en { "You raised your shield and took cover.".to_string() } else { "Вы укрылись за щитом и заняли оборону.".to_string() });
                     }
                 }
                 CombatKind::Rover => {
@@ -343,15 +374,15 @@ impl CombatState {
                         player.ship.rover_charge -= 5;
                         let dmg = (base_atk as f32 * 1.4) as i32;
                         self.enemy_hp -= dmg;
-                        self.combat_log.push(format!("ФОРСАЖ ОРУДИЯ! Мощный выстрел нанес {} урона.", dmg));
+                        self.combat_log.push(if self.is_en { format!("OVERCHARGE! Heavy shot dealt {} damage.", dmg) } else { format!("ФОРСАЖ ОРУДИЯ! Мощный выстрел нанес {} урона.", dmg) });
                     } else {
-                        self.combat_log.push("Недостаточно заряда батареи для форсажа!".to_string());
+                        self.combat_log.push(if self.is_en { "Not enough battery charge to overcharge!".to_string() } else { "Недостаточно заряда батареи для форсажа!".to_string() });
                     }
                 }
             },
             4 => {
                 if self.boss_tag.unwrap_or(0) >= 10 {
-                    self.combat_log.push("В спецзадании расы отступление невозможно!".to_string());
+                    self.combat_log.push(if self.is_en { "Retreat is impossible during a faction trial!".to_string() } else { "В спецзадании расы отступление невозможно!".to_string() });
                     return CombatOutcome::Ongoing;
                 }
                 let esc_chance = (40 + player.hero.reaction * 5).min(85);
@@ -359,7 +390,7 @@ impl CombatState {
                     global_log.push("Вам удалось выйти из боя!".to_string());
                     return CombatOutcome::Escaped;
                 } else {
-                    self.combat_log.push("Отступление сорвано! Враг блокирует отход.".to_string());
+                    self.combat_log.push(if self.is_en { "Retreat blocked! Enemy cut off your escape.".to_string() } else { "Отступление сорвано! Враг блокирует отход.".to_string() });
                 }
             }
             _ => {}
@@ -374,7 +405,7 @@ impl CombatState {
                     player.sys_pirates = player.sys_pirates.saturating_sub(1);
                 }
             }
-            global_log.push(format!("ПОБЕДА! {} уничтожен (+{} кр.).", self.enemy_name, self.reward_credits));
+            global_log.push(if self.is_en { format!("VICTORY! {} destroyed (+{} cr.).", self.enemy_name, self.reward_credits) } else { format!("ПОБЕДА! {} уничтожен (+{} кр.).", self.enemy_name, self.reward_credits) });
 
             if let Some(pos) = player.contracts.iter().position(|c| c.title.contains("Уничтожить")) {
                 let c = player.contracts.remove(pos);
@@ -387,7 +418,7 @@ if player.cargo_free() >= 1 {
 }
             if self.is_unknown_ai && !player.main_quest.ai_revealed {
                 player.main_quest.ai_revealed = true;
-                player.notes.push("БОЕВОЙ АНАЛИЗ: Обломки принадлежат Древнему ИИ!".to_string());
+                player.notes.push(if player.main_quest.scenario == crate::options::StoryScenario::EventHorizon { "COMBAT ANALYSIS: Wreckage belongs to the Void Cult!".to_string() } else { "БОЕВОЙ АНАЛИЗ: Обломки принадлежат Древнему ИИ!".to_string() });
                 global_log.push("СЮЖЕТ: В обломках найден процессор Древнего ИИ!".to_string());
             }
             match self.boss_tag {
@@ -442,7 +473,7 @@ if player.cargo_free() >= 1 {
         // Ответный удар врага с учетом щитов и скафандра
         let dodge_chance = (player.hero.reaction * 3).min(35);
         if self.rng.chance(dodge_chance) {
-            self.combat_log.push("Вы уклонились от ответной атаки!".to_string());
+            self.combat_log.push(if self.enemy_name.is_ascii() { "You evaded the counter-attack!".to_string() } else { "Вы уклонились от ответной атаки!".to_string() });
         } else {
             let armor = match self.kind {
                 CombatKind::Space => player.ship_gear.defense(),
@@ -460,7 +491,7 @@ if player.cargo_free() >= 1 {
                         final_dmg
                     };
                     player.ship.hull = (player.ship.hull - dmg_after_pct).max(0);
-                    self.combat_log.push(format!("Попадание по кораблю! Получено {} урона (щит -{}).", final_dmg, armor));
+                    self.combat_log.push(if self.is_en { format!("Ship hit! Took {} damage (shield -{}).", final_dmg, armor) } else { format!("Попадание по кораблю! Получено {} урона (щит -{}).", final_dmg, armor) });
                     if player.ship.hull == 0 {
                         player.ship.hull = 25;
                         player.ship.credits = (player.ship.credits - 50).max(0);
@@ -484,7 +515,7 @@ if player.cargo_free() >= 1 {
                 }
                 CombatKind::Rover => {
                     player.ship.rover_charge = (player.ship.rover_charge - final_dmg).max(0);
-                    self.combat_log.push(format!("Удар по вездеходу (-{}% заряда, щит -{}).", final_dmg, armor));
+                    self.combat_log.push(if self.is_en { format!("Rover hit! Battery -{}% (shield -{}).", final_dmg, armor) } else { format!("Удар по вездеходу (-{}% заряда, щит -{}).", final_dmg, armor) });
                     if player.ship.rover_charge == 0 {
                         player.ship.rover_charge = 100;
                         player.hero.health = (player.hero.health - 15).max(1);

@@ -1,3 +1,4 @@
+use crate::options::Lang;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum HeroWeaponKind {
     Knife,       // Нож (1)
@@ -23,6 +24,25 @@ impl HeroWeaponKind {
     }
 
     /// (Название, рук: 1 или 2, базовый урон, цена)
+    pub fn stats_lang(self, lang: Lang) -> (&'static str, u8, i32, i32) {
+        if lang == Lang::Ru { return self.stats(); }
+        let s = self.stats();
+        let en = match self {
+            Self::Knife => "Knife",
+            Self::Sword => "Sword",
+            Self::Axe => "Heavy Axe",
+            Self::PhaseBlade => "Phase Blade",
+            Self::Pistol => "Pistol",
+            Self::Revolver => "Revolver",
+            Self::AssaultRifle => "Assault Rifle",
+            Self::LaserPistol => "Laser Pistol",
+            Self::Blaster => "Blaster",
+            Self::Lasgun => "Lasgun",
+            Self::Scorcher => "Scorcher",
+        };
+        (en, s.1, s.2, s.3)
+    }
+
     pub fn stats(self) -> (&'static str, u8, i32, i32) {
         match self {
             Self::Knife => ("Нож", 1, 3, 25),
@@ -54,6 +74,18 @@ impl SuitKind {
     }
 
     /// (Название, защита, цена)
+    pub fn stats_lang(self, lang: Lang) -> (&'static str, i32, i32) {
+        if lang == Lang::Ru { return self.stats(); }
+        let s = self.stats();
+        let en = match self {
+            Self::ScoutSuit => "Scout Suit",
+            Self::CompositeSuit => "Composite Suit",
+            Self::PowerExosuit => "Power Exosuit",
+            Self::AncientScale => "Ancient Wyrm Scale",
+        };
+        (en, s.1, s.2)
+    }
+
     pub fn stats(self) -> (&'static str, i32, i32) {
         match self {
             Self::ScoutSuit => ("Комбинезон разведчика", 2, 60),
@@ -77,6 +109,17 @@ impl HandShieldKind {
     }
 
     /// (Название, защита, цена) — занимает 1 руку
+    pub fn stats_lang(self, lang: Lang) -> (&'static str, i32, i32) {
+        if lang == Lang::Ru { return self.stats(); }
+        let s = self.stats();
+        let en = match self {
+            Self::DuralBuckler => "Dural Buckler",
+            Self::AegisEnergy => "Aegis Shield",
+            Self::BastionBarrier => "Bastion Barrier",
+        };
+        (en, s.1, s.2)
+    }
+
     pub fn stats(self) -> (&'static str, i32, i32) {
         match self {
             Self::DuralBuckler => ("Дюралевый баклер", 2, 55),
@@ -98,6 +141,19 @@ pub enum RoverWeaponKind {
 impl RoverWeaponKind {
     pub fn all() -> [RoverWeaponKind; 5] {
         [Self::HornetMG, Self::HammerCannon, Self::IgnisPlasma, Self::SpearRailgun, Self::NovaAnnihilator]
+    }
+
+    pub fn stats_lang(self, lang: Lang) -> (&'static str, i32, i32) {
+        if lang == Lang::Ru { return self.stats(); }
+        let s = self.stats();
+        let en = match self {
+            Self::HornetMG => "Hornet MG",
+            Self::HammerCannon => "Hammer Autocannon",
+            Self::IgnisPlasma => "Ignis Plasma",
+            Self::SpearRailgun => "Spear Railgun",
+            Self::NovaAnnihilator => "Nova Annihilator",
+        };
+        (en, s.1, s.2)
     }
 
     pub fn stats(self) -> (&'static str, i32, i32) {
@@ -123,6 +179,17 @@ impl RoverShieldKind {
         [Self::ReinforcedHull, Self::MagneticScreen, Self::TitanDome]
     }
 
+    pub fn stats_lang(self, lang: Lang) -> (&'static str, i32, i32) {
+        if lang == Lang::Ru { return self.stats(); }
+        let s = self.stats();
+        let en = match self {
+            Self::ReinforcedHull => "Reinforced Hull",
+            Self::MagneticScreen => "Magnetic Screen",
+            Self::TitanDome => "Titan Dome",
+        };
+        (en, s.1, s.2)
+    }
+
     pub fn stats(self) -> (&'static str, i32, i32) {
         match self {
             Self::ReinforcedHull => ("Усиленные борта", 3, 65),
@@ -145,6 +212,20 @@ pub enum ShipWeaponKind {
 impl ShipWeaponKind {
     pub fn all() -> [ShipWeaponKind; 5] {
         [Self::PulseLaser, Self::VulcanGatling, Self::PlasmaBattery, Self::IonEmitter, Self::OmegaBeam]
+    }
+
+    pub fn stats_lang(self, lang: Lang) -> (&'static str, i32, i32) {
+        if lang == Lang::Ru { return self.stats(); }
+        let s = self.stats();
+        let en = match self {
+            Self::PulseLaser => "Pulse Laser",
+            Self::VulcanGatling => "Vulcan Gatling",
+            Self::PlasmaBattery => "Plasma Battery",
+            Self::IonEmitter => "Ion Emitter",
+            Self::OmegaBeam => "Omega Disintegrator",
+            Self::Singularity => "Singularity Annihilator",
+        };
+        (en, s.1, s.2)
     }
 
     pub fn stats(self) -> (&'static str, i32, i32) {
@@ -172,6 +253,18 @@ impl ShipShieldKind {
         [Self::DeflectorMk1, Self::HorizonPhase, Self::AbsoluteQuantum]
     }
 
+    pub fn stats_lang(self, lang: Lang) -> (&'static str, i32, i32) {
+        if lang == Lang::Ru { return self.stats(); }
+        let s = self.stats();
+        let en = match self {
+            Self::DeflectorMk1 => "Deflector Mk-I",
+            Self::HorizonPhase => "Horizon Phase Shield",
+            Self::AbsoluteQuantum => "Absolute Barrier",
+            Self::TerraAegis => "Terra Aegis (25%)",
+        };
+        (en, s.1, s.2)
+    }
+
     pub fn stats(self) -> (&'static str, i32, i32) {
         match self {
             Self::DeflectorMk1 => ("Дефлектор Мк-I", 4, 85),
@@ -197,6 +290,19 @@ impl MissileKind {
     }
 
     /// (Название, урон 1 ракеты, цена 1 ракеты)
+    pub fn stats_lang(self, lang: Lang) -> (&'static str, i32, i32) {
+        if lang == Lang::Ru { return self.stats(); }
+        let s = self.stats();
+        let en = match self {
+            Self::Swift => "Swift Missile",
+            Self::Harpoon => "Harpoon Torpedo",
+            Self::Lightning => "Lightning Missile",
+            Self::Supernova => "Supernova Warhead",
+            Self::Apocalypse => "Apocalypse Core",
+        };
+        (en, s.1, s.2)
+    }
+
     pub fn stats(self) -> (&'static str, i32, i32) {
         match self {
             Self::Swift => ("Ракета «Стриж»", 25, 30),
@@ -289,6 +395,23 @@ impl HeroLoadout {
             }
         }
         def
+    }
+
+    pub fn summary_lang(&self, lang: Lang) -> String {
+        if lang == Lang::Ru { return self.summary(); }
+        let fmt_slot = |item: Option<HandItem>| -> String {
+            match item {
+                None => "Empty".to_string(),
+                Some(HandItem::Weapon(w)) => w.stats_lang(lang).0.to_string(),
+                Some(HandItem::Shield(s)) => s.stats_lang(lang).0.to_string(),
+            }
+        };
+        if let Some(HandItem::Weapon(w)) = self.left_hand {
+            if w.stats().1 == 2 {
+                return format!("{} [2H]", w.stats_lang(lang).0);
+            }
+        }
+        format!("L: {} | R: {}", fmt_slot(self.left_hand), fmt_slot(self.right_hand))
     }
 
     pub fn summary(&self) -> String {

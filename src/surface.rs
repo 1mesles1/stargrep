@@ -157,7 +157,7 @@ impl SurfacePlan {
         let rover_palette = [('C', Color::Cyan), ('Y', Color::Yellow), ('G', Color::DarkGrey)];
         canvas.draw_sprite(self.rx as i32, (self.ry * 2) as i32, &rover_sprite, &rover_palette);
 
-        let title = format!("ПОВЕРХНОСТЬ: {} | Топливо: {}/5", self.planet_name, self.fuel_richness);
+        let title = if self.planet_name.is_ascii() { format!("SURFACE: {} | Richness: {}/5", self.planet_name, self.fuel_richness) } else { format!("ПОВЕРХНОСТЬ: {} | Залежи: {}/5", self.planet_name, self.fuel_richness) };
         canvas.draw_box(0, 0, map_w, map_h, &title, Color::DarkYellow);
     }
 
@@ -302,7 +302,7 @@ SurfaceObjectKind::RareOre => {
                 if self.rx.abs_diff(self.ship_x) <= 2 && self.ry.abs_diff(self.ship_y) <= 2 {
                     if player.ship.rover_charge < 100 {
                         player.ship.rover_charge = 100;
-                        log.push("Энергошина корабля: заряд вездехода 100%.".to_string());
+                        log.push(if self.planet_name.is_ascii() { "Ship power bus: rover charged to 100%.".to_string() } else { "Энергошина корабля: заряд вездехода 100%.".to_string() });
                     }
                 } else if player.ship.rover_charge == 0 {
                     player.ship.rover_charge = 100;

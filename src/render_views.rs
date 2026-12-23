@@ -1,6 +1,7 @@
 use crossterm::style::Color;
 use crate::canvas::Canvas;
 use crate::city_actions::BuildingMenu;
+use crate::options::Lang;
 use crate::player::PlayerState;
 use crate::world::{CityPlan, DecorKind, Galaxy, Race, SeedRng};
 
@@ -17,6 +18,7 @@ pub fn draw_system_view(
     map_h: usize,
     player: &PlayerState,
     galaxy: &Galaxy,
+    lang: Lang,
 ) {
     let map_pix_w = map_w as i32;
     let map_pix_h = (map_h * 2) as i32;
@@ -54,7 +56,7 @@ pub fn draw_system_view(
         }
         let lx = (px as usize).saturating_sub(4);
         let ly = ((py / 2) as usize).saturating_sub(2);
-        let tag = if is_col { format!("{} [Колония]", p.name) } else if p.inhabited { format!("{} [Город]", p.name) } else { p.name.clone() };
+        let tag = if is_col { if lang == Lang::En { format!("{} [Colony]", p.name) } else { format!("{} [Колония]", p.name) } } else if p.inhabited { if lang == Lang::En { format!("{} [City]", p.name) } else { format!("{} [Город]", p.name) } } else { p.name.clone() };
         canvas.draw_text_clipped(lx, ly, map_w.saturating_sub(lx + 1), &tag, p.color);
     }
 
@@ -64,11 +66,11 @@ pub fn draw_system_view(
     canvas.draw_sprite(player.ship.x - 1, player.ship.y - 1, &ship_sprite, &ship_palette);
 
     let sys_race = if sys.race == Race::AncientAI && !player.main_quest.ai_revealed {
-        "Неизвестная угроза"
+        if lang == Lang::En { "Unknown Threat" } else { "Неизвестная угроза" }
     } else {
-        sys.race.name()
+        sys.race.name_lang(lang)
     };
-    canvas.draw_box(0, 0, map_w, map_h, &format!("СИСТЕМА: {} ({})", sys.name, sys_race), sys.race.color());
+    canvas.draw_box(0, 0, map_w, map_h, &if lang == Lang::En { format!("SYSTEM: {} ({})", sys.name, sys_race) } else { format!("СИСТЕМА: {} ({})", sys.name, sys_race) }, sys.race.color());
 }
 
 pub fn galaxy_star_pos(gx: i32, gy: i32, map_pix_w: i32, map_pix_h: i32) -> (i32, i32) {
@@ -125,6 +127,7 @@ pub fn draw_galaxy_view(
     search_active: bool,
     player: &PlayerState,
     galaxy: &Galaxy,
+    lang: Lang,
 ) {
     let map_pix_w = map_w as i32;
     let map_pix_h = (map_h * 2) as i32;
@@ -177,7 +180,7 @@ pub fn draw_galaxy_view(
         let fuel_cost = if idx == player.ship.system_id { 0 } else { ((dist * 200) / 325).max(10) };
         let inh_count = sel.planets.iter().filter(|p| p.inhabited).count();
         let sel_race = if sel.race == Race::AncientAI && !player.main_quest.ai_revealed {
-            "Неизвестно"
+            if lang == Lang::En { "Unknown" } else { "Неизвестно" }
         } else {
             sel.race.name()
         };
@@ -186,10 +189,13 @@ pub fn draw_galaxy_view(
         let ly = ((sy / 2) as usize).saturating_sub(1).max(1);
         canvas.draw_text_clipped(lx, ly, map_w.saturating_sub(lx + 1), &sel.name, Color::Yellow);
 
-        format!(
-            "{} | {} ({}) | Планет: {} (гор: {}) | Топливо: {}",
-            galaxy.name.to_uppercase(), sel.name, sel_race, sel.planets.len(), inh_count, fuel_cost
-        )
+        if lang == Lang::En {
+            format!("{} | {} ({}) | Planets: {} (city: {}) | Fuel: {}", galaxy.name.to_uppercase(), sel.name, sel.race.name_lang(lang), sel.planets.len(), inh_count, fuel_cost)
+        } else {
+            format!("{} | {} ({}) | Планет: {} (гор: {}) | Топливо: {}", galaxy.name.to_uppercase(), sel.name, sel.race.name_lang(lang), sel.planets.len(), inh_count, fuel_cost)
+        }
+    } else if lang == Lang::En {
+        format!("{} | Move cursor or press [/] to search", galaxy.name.to_uppercase())
     } else {
         format!("{} | Наведите крестик или нажмите [/] для поиска", galaxy.name.to_uppercase())
     };
@@ -200,7 +206,7 @@ pub fn draw_galaxy_view(
         let prompt = if search_active {
             format!(" stargrep: {}_ ", search_query)
         } else {
-            format!(" stargrep: {} (нажмите [/] или [Esc]) ", search_query)
+            if lang == Lang::En { format!(" stargrep: {} (press [/] or [Esc]) ", search_query) } else { format!(" stargrep: {} (нажмите [/] или [Esc]) ", search_query) }
         };
         canvas.draw_text_clipped(2, 1, map_w.saturating_sub(4), &prompt, Color::Yellow);
     }
@@ -218,9 +224,10 @@ pub fn draw_city_view(
     active_building: &Option<BuildingMenu>,
     player: &PlayerState,
     galaxy: &Galaxy,
+    lang: Lang,
 ) {
     if let Some(menu) = active_building {
-        menu.draw(canvas, map_w, map_h, player, galaxy);
+        menu.draw(canvas, map_w, map_h, player, galaxy, lang);
         return;
     }
 
@@ -241,7 +248,7 @@ pub fn draw_city_view(
     }
 
     for b in &plan.buildings {
-        let (short, _, col) = b.kind.label();
+        let (short, _, col) = b.kind.label_lang(lang);
         canvas.draw_box(b.x, b.y, b.w, b.h, "", col);
         canvas.draw_text_clipped(b.x + 1, b.y + (b.h / 2), b.w.saturating_sub(2), short, col);
         canvas.draw_text(b.x + b.w / 2, b.y + b.h - 1, "▒", Color::White);
@@ -251,6 +258,6 @@ pub fn draw_city_view(
     canvas.set_pixel(px as i32, (py * 2) as i32, Color::Yellow);
     canvas.set_pixel(px as i32, (py * 2 + 1) as i32, Color::Cyan);
 
-    canvas.draw_box(0, 0, map_w, map_h, &format!("ГОРОД: {} (Вылет только из Космопорта)", planet_name), Color::Green);
+    canvas.draw_box(0, 0, map_w, map_h, &if lang == Lang::En { format!("CITY: {} (Launch only from Spaceport)", planet_name) } else { format!("ГОРОД: {} (Вылет только из Космопорта)", planet_name) }, Color::Green);
 }
 

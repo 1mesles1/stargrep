@@ -7,7 +7,7 @@ use crate::equipment::{
     HandItem, HandShieldKind, HeroWeaponKind, MissileKind, RoverShieldKind,
     RoverWeaponKind, ShipShieldKind, ShipWeaponKind, SuitKind,
 };
-use crate::options::StoryScenario;
+use crate::options::{Lang, StoryScenario};
 use crate::player::{AugMode, PlayerState};
 use crate::world::{Galaxy, Race};
 
@@ -266,7 +266,8 @@ if p.len() >= 10 {
 }
 
 /// Отрисовка заставки (если is_start_screen) и центрального черного окна меню (1..4)
-pub fn draw_main_menu(canvas: &mut Canvas, cols: usize, rows: usize, is_start_screen: bool, status_msg: &str) {
+pub fn draw_main_menu(canvas: &mut Canvas, cols: usize, rows: usize, is_start_screen: bool, lang: Lang, status_msg: &str) {
+    let is_en = lang == Lang::En;
     if is_start_screen {
         // Космическая заставка на весь экран
         let pw = cols as i32;
@@ -303,34 +304,58 @@ pub fn draw_main_menu(canvas: &mut Canvas, cols: usize, rows: usize, is_start_sc
         }
     }
 
-    let title = if is_start_screen { "ГЛАВНОЕ МЕНЮ" } else { "МЕНЮ ПАУЗЫ" };
+    let title = match (is_start_screen, is_en) { (true, true) => "MAIN MENU", (false, true) => "PAUSE MENU", (true, false) => "ГЛАВНОЕ МЕНЮ", (false, false) => "МЕНЮ ПАУЗЫ" };
     canvas.draw_box(bx, by, box_w, box_h, title, Color::Yellow);
 
     let has_save = save_exists();
-    canvas.draw_text(bx + 4, by + 3, "[1] Новая игра", Color::White);
+    canvas.draw_text(bx + 4, by + 3, if is_en { "[1] New Game" } else { "[1] Новая игра" }, Color::White);
     canvas.draw_text(
         bx + 4,
         by + 5,
-        if has_save { "[2] Загрузка" } else { "[2] Загрузка (нет сохранения)" },
+        if has_save { if is_en { "[2] Load Game" } else { "[2] Загрузка" } } else { if is_en { "[2] Load Game (no save)" } else { "[2] Загрузка (нет сохранения)" } },
         if has_save { Color::Cyan } else { Color::DarkGrey },
     );
     canvas.draw_text(
         bx + 4,
         by + 7,
-        if is_start_screen { "[3] Сохранение (недоступно)" } else { "[3] Сохранение" },
+        if is_start_screen { if is_en { "[3] Save Game (unavailable)" } else { "[3] Сохранение (недоступно)" } } else { if is_en { "[3] Save Game" } else { "[3] Сохранение" } },
         if is_start_screen { Color::DarkGrey } else { Color::Green },
     );
-    canvas.draw_text(bx + 4, by + 9, "[4] Опции", Color::Yellow);
-    canvas.draw_text(bx + 4, by + 11, "[5] Выход из игры", Color::Red);
+    canvas.draw_text(bx + 4, by + 9, if is_en { "[4] Options" } else { "[4] Опции" }, Color::Yellow);
+    canvas.draw_text(bx + 4, by + 11, if is_en { "[5] Quit Game" } else { "[5] Выход из игры" }, Color::Red);
 
     if !is_start_screen {
-        canvas.draw_text(bx + 4, by + 13, "[Esc / Q] Вернуться в игру", Color::Grey);
+        canvas.draw_text(bx + 4, by + 13, if is_en { "[Esc / Q] Resume game" } else { "[Esc / Q] Вернуться в игру" }, Color::Grey);
     }
     if !status_msg.is_empty() {
         canvas.draw_text_clipped(bx + 2, by + 14, box_w - 4, status_msg, Color::Yellow);
     }
 }
-pub fn draw_ending_choice(canvas: &mut Canvas, map_w: usize, map_h: usize, is_horizon: bool) {
+pub fn draw_ending_choice(canvas: &mut Canvas, map_w: usize, map_h: usize, is_horizon: bool, is_en: bool) {
+    if is_en && is_horizon {
+        canvas.draw_box(0, 0, map_w, map_h, "HORIZON-0 STABILIZER TERMINAL — FINALE", Color::Magenta);
+        canvas.draw_text(4, 3, "The High Prophet is defeated. The Singularity Stabilizer is linked.", Color::White);
+        canvas.draw_text(4, 4, "You stand at the event horizon. Choose the fate of the sector:", Color::Grey);
+        canvas.draw_text(4, 7, "[1] ACTIVATE STABILIZER (Save the Sector)", Color::Green);
+        canvas.draw_text(8, 8, "Neutralize the black hole. All 5 races make peace (+30 rep, +1500 cr).", Color::Grey);
+        canvas.draw_text(4, 11, "[2] ABSORB SINGULARITY PULSE (Path of Power)", Color::Cyan);
+        canvas.draw_text(8, 12, "Infuse ship and body with dark energy (+3 all stats, +30 HP/Fuel).", Color::Grey);
+        canvas.draw_text(4, 15, "[3] SELL TECH TO BLACK MARKET (Path of the Tycoon)", Color::Yellow);
+        canvas.draw_text(8, 16, "Hand control to smuggling syndicates (+3500 cr, -20 rep).", Color::Grey);
+        return;
+    }
+    if is_en && !is_horizon {
+        canvas.draw_box(0, 0, map_w, map_h, "CRADLE CENTRAL CORE — FINALE", Color::Magenta);
+        canvas.draw_text(4, 3, "The Architect Avatar is defeated. You stand before the Ancient AI Core.", Color::White);
+        canvas.draw_text(4, 4, "Your erased memory is restored: you were the Core Keeper. Choose:", Color::Grey);
+        canvas.draw_text(4, 7, "[1] DESTROY THE CORE (Freedom of the Galaxy)", Color::Red);
+        canvas.draw_text(8, 8, "End the machine threat forever (+1000 cr, +25 rep with all races).", Color::Grey);
+        canvas.draw_text(4, 11, "[2] MERGE WITH THE CORE (Path of the Architect)", Color::Cyan);
+        canvas.draw_text(8, 12, "Become the new AI Mind (+3 Psi & Reaction, +30 max ship hull).", Color::Grey);
+        canvas.draw_text(4, 15, "[3] REBOOT THE PROTOCOL (Path of Preservation)", Color::Yellow);
+        canvas.draw_text(8, 16, "Put the AI into peaceful sleep and open the archives (+2000 cr).", Color::Grey);
+        return;
+    }
     if is_horizon {
         canvas.draw_box(0, 0, map_w, map_h, "ТЕРМИНАЛ СТАБИЛИЗАТОРА «ГОРИЗОНТ-0» — ФИНАЛ", Color::Magenta);
         canvas.draw_text(4, 3, "Верховный Пророк повержен. Стабилизатор Сингулярности подключен к ядру.", Color::White);

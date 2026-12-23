@@ -6,7 +6,7 @@ use crate::equipment::{
     HeroWeaponKind, HandShieldKind, MissileKind, RoverShieldKind, RoverWeaponKind,
     ShipShieldKind, ShipWeaponKind, SuitKind,
 };
-use crate::options::StoryScenario;
+use crate::options::{Lang, StoryScenario};
 use crate::player::{AugMode, PlayerState};
 use crate::world::{BuildingKind, Galaxy, Race, SeedRng};
 
@@ -74,7 +74,7 @@ impl BuildingMenu {
         Self { kind, planet_name, race, is_own_colony, catalog_page: 0 }
     }
 
-    pub fn items(&self, player: &PlayerState, galaxy: &Galaxy) -> Vec<(String, i32, ShopAction)> {
+    pub fn items(&self, player: &PlayerState, galaxy: &Galaxy, lang: Lang) -> Vec<(String, i32, ShopAction)> {
         let mut rng = SeedRng::new(self.catalog_page.wrapping_mul(9973) ^ (self.planet_name.len() as u64));
         let sys_id = player.ship.system_id;
         let t = player.main_quest.target_systems;
@@ -82,15 +82,15 @@ impl BuildingMenu {
         match self.kind {
             BuildingKind::Spaceport => if self.is_own_colony {
                 vec![
-                    ("Полное обслуживание корабля и вездехода (БЕСПЛАТНО)".to_string(), 0, ShopAction::ColonyFreeService),
-                    ("Взлететь на орбиту своей планеты".to_string(), 0, ShopAction::Launch),
+                    (if lang == Lang::En { "Full ship & rover service (FREE)" } else { "Полное обслуживание корабля и вездехода (БЕСПЛАТНО)" }.to_string(), 0, ShopAction::ColonyFreeService),
+                    (if lang == Lang::En { "Launch into colony orbit" } else { "Взлететь на орбиту своей планеты" }.to_string(), 0, ShopAction::Launch),
                 ]
             } else {
                 vec![
-                    ("Починить корпус корабля (+35 HP)".to_string(), 60, ShopAction::RepairShip),
-                    ("Заправить топливный бак (+50 ед.)".to_string(), 40, ShopAction::RefuelShip),
-                    ("Зарядить аккумулятор вездехода до 100%".to_string(), 25, ShopAction::ChargeRover),
-                    ("Взлететь на орбиту планеты".to_string(), 0, ShopAction::Launch),
+                    (if lang == Lang::En { "Repair ship hull (+35 HP)" } else { "Починить корпус корабля (+35 HP)" }.to_string(), 60, ShopAction::RepairShip),
+                    (if lang == Lang::En { "Refuel ship tank (+50 units)" } else { "Заправить топливный бак (+50 ед.)" }.to_string(), 40, ShopAction::RefuelShip),
+                    (if lang == Lang::En { "Recharge rover battery to 100%" } else { "Зарядить аккумулятор вездехода до 100%" }.to_string(), 25, ShopAction::ChargeRover),
+                    (if lang == Lang::En { "Launch into planet orbit" } else { "Взлететь на орбиту планеты" }.to_string(), 0, ShopAction::Launch),
                 ]
             },
             BuildingKind::Shipyard => {
@@ -98,12 +98,12 @@ impl BuildingMenu {
                 let ss = ShipShieldKind::all()[(rng.next_u64() as usize) % 3];
                 let ms = MissileKind::all()[(rng.next_u64() as usize) % 5];
                 vec![
-                    ("Усилить обшивку (+20 макс. HP)".to_string(), 140, ShopAction::UpgradeHull),
-                    ("Расширить бак (+25 макс. топлива)".to_string(), 120, ShopAction::UpgradeFuelTank),
-                    (format!("Расширить трюм (+5 т, сейчас {}/50 т)", player.ship.cargo_max), 110, ShopAction::UpgradeCargo),
-                    (format!("Орудие: {} (урон {})", sw.stats().0, sw.stats().1), sw.stats().2, ShopAction::BuyShipWeapon(sw)),
-                    (format!("Щит: {} (защ. {})", ss.stats().0, ss.stats().1), ss.stats().2, ShopAction::BuyShipShield(ss)),
-                    (format!("Зарядить {} (урон {}, макс 3)", ms.stats().0, ms.stats().1), ms.stats().2, ShopAction::BuyMissile(ms)),
+                    (if lang == Lang::En { "Reinforce hull plating (+20 max HP)" } else { "Усилить обшивку (+20 макс. HP)" }.to_string(), 140, ShopAction::UpgradeHull),
+                    (if lang == Lang::En { "Expand fuel tank (+25 max fuel)" } else { "Расширить бак (+25 макс. топлива)" }.to_string(), 120, ShopAction::UpgradeFuelTank),
+                    (if lang == Lang::En { format!("Expand cargo hold (+5t, now {}/50t)", player.ship.cargo_max) } else { format!("Расширить трюм (+5 т, сейчас {}/50 т)", player.ship.cargo_max) }, 110, ShopAction::UpgradeCargo),
+                    (if lang == Lang::En { format!("Weapon: {} (dmg {})", sw.stats_lang(lang).0, sw.stats_lang(lang).1) } else { format!("Орудие: {} (урон {})", sw.stats_lang(lang).0, sw.stats_lang(lang).1) }, sw.stats_lang(lang).2, ShopAction::BuyShipWeapon(sw)),
+                    (if lang == Lang::En { format!("Shield: {} (def {})", ss.stats_lang(lang).0, ss.stats_lang(lang).1) } else { format!("Щит: {} (защ. {})", ss.stats_lang(lang).0, ss.stats_lang(lang).1) }, ss.stats_lang(lang).2, ShopAction::BuyShipShield(ss)),
+                    (if lang == Lang::En { format!("Load {} (dmg {}, max 3)", ms.stats_lang(lang).0, ms.stats_lang(lang).1) } else { format!("Зарядить {} (урон {}, макс 3)", ms.stats_lang(lang).0, ms.stats_lang(lang).1) }, ms.stats_lang(lang).2, ShopAction::BuyMissile(ms)),
                 ]
             }
             BuildingKind::Armory => {
@@ -112,10 +112,10 @@ impl BuildingMenu {
                 let suit = SuitKind::all()[(rng.next_u64() as usize) % 3];
                 let shd = HandShieldKind::all()[(rng.next_u64() as usize) % 3];
                 vec![
-                    (format!("Оружие: {} ({}р, урон {})", w1.stats().0, w1.stats().1, w1.stats().2), w1.stats().3, ShopAction::BuyHeroWeapon(w1)),
-                    (format!("Оружие: {} ({}р, урон {})", w2.stats().0, w2.stats().1, w2.stats().2), w2.stats().3, ShopAction::BuyHeroWeapon(w2)),
-                    (format!("Броня: {} (защ. {})", suit.stats().0, suit.stats().1), suit.stats().2, ShopAction::BuySuit(suit)),
-                    (format!("Щит (1р): {} (защ. {})", shd.stats().0, shd.stats().1), shd.stats().2, ShopAction::BuyHandShield(shd)),
+                    (if lang == Lang::En { format!("Weapon: {} ({}H, dmg {})", w1.stats_lang(lang).0, w1.stats_lang(lang).1, w1.stats_lang(lang).2) } else { format!("Оружие: {} ({}р, урон {})", w1.stats_lang(lang).0, w1.stats_lang(lang).1, w1.stats_lang(lang).2) }, w1.stats_lang(lang).3, ShopAction::BuyHeroWeapon(w1)),
+                    (if lang == Lang::En { format!("Weapon: {} ({}H, dmg {})", w2.stats_lang(lang).0, w2.stats_lang(lang).1, w2.stats_lang(lang).2) } else { format!("Оружие: {} ({}р, урон {})", w2.stats_lang(lang).0, w2.stats_lang(lang).1, w2.stats_lang(lang).2) }, w2.stats_lang(lang).3, ShopAction::BuyHeroWeapon(w2)),
+                    (if lang == Lang::En { format!("Armor: {} (def {})", suit.stats_lang(lang).0, suit.stats_lang(lang).1) } else { format!("Броня: {} (защ. {})", suit.stats_lang(lang).0, suit.stats_lang(lang).1) }, suit.stats_lang(lang).2, ShopAction::BuySuit(suit)),
+                    (if lang == Lang::En { format!("Shield (1H): {} (def {})", shd.stats_lang(lang).0, shd.stats_lang(lang).1) } else { format!("Щит (1р): {} (защ. {})", shd.stats_lang(lang).0, shd.stats_lang(lang).1) }, shd.stats_lang(lang).2, ShopAction::BuyHandShield(shd)),
                 ]
             }
             BuildingKind::SciCenter => {
@@ -124,149 +124,149 @@ impl BuildingMenu {
                 let is_hz = player.main_quest.scenario == StoryScenario::EventHorizon;
                 let quest_label = if player.main_quest.stage == 1 {
                     if is_hz {
-                        ("Передать замеры грави-зонда ученым (Сюжет)".to_string(), 40)
+                        (if lang == Lang::En { "Submit gravity probe data to scientists (Story)" } else { "Передать замеры грави-зонда ученым (Сюжет)" }.to_string(), 40)
                     } else {
-                        ("Расшифровать черный ящик корабля (Сюжет)".to_string(), 40)
+                        (if lang == Lang::En { "Decrypt ship black box (Story)" } else { "Расшифровать черный ящик корабля (Сюжет)" }.to_string(), 40)
                     }
                 } else if player.main_quest.stage == 2 && sys_id == t[1] && !player.main_quest.keys_collected[1] {
                     let cost = if player.reputation[1] >= 20 { 0 } else { 250 };
-                    ("Забрать 2-й фрагмент памяти у Киборгов (Сюжет)".to_string(), cost)
+                    (if lang == Lang::En { "Retrieve 2nd memory shard from Cyborgs (Story)" } else { "Забрать 2-й фрагмент памяти у Киборгов (Сюжет)" }.to_string(), cost)
                 } else if player.main_quest.stage == 2 && sys_id == t[3] && !player.main_quest.keys_collected[3] {
-                    ("Вскрыть резонансную капсулу: 4-й фрагмент (Сюжет)".to_string(), 60)
+                    (if lang == Lang::En { "Open resonance capsule: 4th shard (Story)" } else { "Вскрыть резонансную капсулу: 4-й фрагмент (Сюжет)" }.to_string(), 60)
                 } else {
-                    ("Диагностика систем (фрагментов здесь нет)".to_string(), 10)
+                    (if lang == Lang::En { "System diagnostics (no shards here)" } else { "Диагностика систем (фрагментов здесь нет)" }.to_string(), 10)
                 };
                 let mut res = vec![
                     (quest_label.0, quest_label.1, ShopAction::QuestSciAction),
-                    (format!("Вездеход: {} (урон {})", rw.stats().0, rw.stats().1), rw.stats().2, ShopAction::BuyRoverWeapon(rw)),
-                    (format!("Вездеход: {} (защ. {})", rs.stats().0, rs.stats().1), rs.stats().2, ShopAction::BuyRoverShield(rs)),
+                    (if lang == Lang::En { format!("Rover: {} (dmg {})", rw.stats_lang(lang).0, rw.stats_lang(lang).1) } else { format!("Вездеход: {} (урон {})", rw.stats_lang(lang).0, rw.stats_lang(lang).1) }, rw.stats_lang(lang).2, ShopAction::BuyRoverWeapon(rw)),
+                    (if lang == Lang::En { format!("Rover: {} (def {})", rs.stats_lang(lang).0, rs.stats_lang(lang).1) } else { format!("Вездеход: {} (защ. {})", rs.stats_lang(lang).0, rs.stats_lang(lang).1) }, rs.stats_lang(lang).2, ShopAction::BuyRoverShield(rs)),
                 ];
                 if self.is_own_colony {
-                    res.push(("Озеленение: высадить рощу деревьев (+15 ♣)".to_string(), 80, ShopAction::PlantTrees));
+                    res.push((if lang == Lang::En { "Terraforming: plant tree grove (+15 ♣)" } else { "Озеленение: высадить рощу деревьев (+15 ♣)" }.to_string(), 80, ShopAction::PlantTrees));
                 }
                 res
             }
             BuildingKind::Bar => {
                 let bar_seed = galaxy.seed ^ (sys_id as u64).wrapping_mul(4099) ^ self.catalog_page.wrapping_mul(7919);
-                let offers = generate_bar_contracts(galaxy, sys_id, &self.planet_name, self.race, bar_seed);
+                let offers = generate_bar_contracts(galaxy, sys_id, &self.planet_name, self.race, bar_seed, lang);
                 let mut list: Vec<(String, i32, ShopAction)> = offers
                     .into_iter()
                     .map(|c| {
-                        let lbl = format!("[{}] {} (+{} кр.)", c.kind_tag(), c.title, c.reward);
+                        let lbl = if lang == Lang::En { format!("[{}] {} (+{} cr.)", c.kind_tag_lang(lang), c.title, c.reward) } else { format!("[{}] {} (+{} кр.)", c.kind_tag_lang(lang), c.title, c.reward) };
                         (lbl, 0, ShopAction::TakeContract(c))
                     })
                     .collect();
-                list.push(("Купить слухи у контрабандистов".to_string(), 30, ShopAction::BarRumors));
+                list.push((if lang == Lang::En { "Buy rumors from smugglers" } else { "Купить слухи у контрабандистов" }.to_string(), 30, ShopAction::BarRumors));
                 list
             }
 BuildingKind::Exchange => {
     let ore_price = 45 + ((self.planet_name.len() as i32 * 7) % 30);   // 45..74 кр./т
     let scrap_price = 30 + ((self.planet_name.len() as i32 * 5) % 25); // 30..54 кр./т
     vec![
-        (format!("Продать руду ({} кр./т, в трюме: {} т)", ore_price, player.ship.ore_tons), 0, ShopAction::ExchangeSellOre(ore_price)),
-        (format!("Продать лом ({} кр./т, в трюме: {} т)", scrap_price, player.ship.scrap_tons), 0, ShopAction::ExchangeSellScrap(scrap_price)),
-        ("Купить ремкомплект корпуса (+20 HP)".to_string(), 45, ShopAction::ExchangeRepairKit),
+        (if lang == Lang::En { format!("Sell ore ({} cr./t, in hold: {}t)", ore_price, player.ship.ore_tons) } else { format!("Продать руду ({} кр./т, в трюме: {} т)", ore_price, player.ship.ore_tons) }, 0, ShopAction::ExchangeSellOre(ore_price)),
+        (if lang == Lang::En { format!("Sell scrap ({} cr./t, in hold: {}t)", scrap_price, player.ship.scrap_tons) } else { format!("Продать лом ({} кр./т, в трюме: {} т)", scrap_price, player.ship.scrap_tons) }, 0, ShopAction::ExchangeSellScrap(scrap_price)),
+        (if lang == Lang::En { "Buy hull repair kit (+20 HP)" } else { "Купить ремкомплект корпуса (+20 HP)" }.to_string(), 45, ShopAction::ExchangeRepairKit),
     ]
 }
 BuildingKind::Bank => {
     if player.ship.bank_debt == 0 {
         vec![
-            ("Оформить кредит: +300 кр. (к возврату: 375 кр., +25%)".to_string(), 0, ShopAction::BankTakeLoan),
+            (if lang == Lang::En { "Take loan: +300 cr. (repay: 375 cr., +25%)" } else { "Оформить кредит: +300 кр. (к возврату: 375 кр., +25%)" }.to_string(), 0, ShopAction::BankTakeLoan),
         ]
     } else {
         let part = player.ship.bank_debt.min(100);
         vec![
-            (format!("Погасить долг полностью ({} кр.)", player.ship.bank_debt), player.ship.bank_debt, ShopAction::BankPayDebt(player.ship.bank_debt)),
-            (format!("Внести частичный платеж ({} кр.)", part), part, ShopAction::BankPayDebt(part)),
+            (if lang == Lang::En { format!("Pay off full debt ({} cr.)", player.ship.bank_debt) } else { format!("Погасить долг полностью ({} кр.)", player.ship.bank_debt) }, player.ship.bank_debt, ShopAction::BankPayDebt(player.ship.bank_debt)),
+            (if lang == Lang::En { format!("Make partial payment ({} cr.)", part) } else { format!("Внести частичный платеж ({} кр.)", part) }, part, ShopAction::BankPayDebt(part)),
         ]
     }
 }
             BuildingKind::Medbay => if self.is_own_colony {
-                vec![("Извлечь импланты и пси-кристаллы (БЕСПЛАТНО)".to_string(), 0, ShopAction::MedRemove)]
+                vec![(if lang == Lang::En { "Remove implants and psi-crystals (FREE)" } else { "Извлечь импланты и пси-кристаллы (БЕСПЛАТНО)" }.to_string(), 0, ShopAction::MedRemove)]
             } else {
-                let mut list = vec![("Нейросканирование памяти (Сюжет)".to_string(), 20, ShopAction::ScanMemory)];
+                let mut list = vec![(if lang == Lang::En { "Neural memory scan (Story)" } else { "Нейросканирование памяти (Сюжет)" }.to_string(), 20, ShopAction::ScanMemory)];
                 if player.hero.aug_mode == AugMode::PsiCrystals {
-                    list.push(("ОТКАЗ: В организме обнаружены пси-кристаллы!".to_string(), 0, ShopAction::MedRemove));
+                    list.push((if lang == Lang::En { "DENIED: Psi-crystals detected in body!" } else { "ОТКАЗ: В организме обнаружены пси-кристаллы!" }.to_string(), 0, ShopAction::MedRemove));
                 } else {
-                    list.push(("Вживить нейро-ускоритель (+2 Реакция) [Имплант]".to_string(), 120, ShopAction::MedImplantReact));
-                    list.push(("Вживить титановый каркас (+2 Сила) [Имплант]".to_string(), 120, ShopAction::MedImplantStr));
-                    list.push(("Извлечь все импланты (очистить слоты)".to_string(), 50, ShopAction::MedRemove));
+                    list.push((if lang == Lang::En { "Install neuro-booster (+2 Reaction) [Implant]" } else { "Вживить нейро-ускоритель (+2 Реакция) [Имплант]" }.to_string(), 120, ShopAction::MedImplantReact));
+                    list.push((if lang == Lang::En { "Install titanium frame (+2 Strength) [Implant]" } else { "Вживить титановый каркас (+2 Сила) [Imплант]" }.to_string(), 120, ShopAction::MedImplantStr));
+                    list.push((if lang == Lang::En { "Remove all implants (clear slots)" } else { "Извлечь все импланты (очистить слоты)" }.to_string(), 50, ShopAction::MedRemove));
                 }
                 list
             }
             BuildingKind::PsiSanctum => {
-                let mut list = vec![("Ментальное сканирование памяти (Сюжет)".to_string(), 20, ShopAction::ScanMemory)];
+                let mut list = vec![(if lang == Lang::En { "Mental memory scan (Story)" } else { "Ментальное сканирование памяти (Сюжет)" }.to_string(), 20, ShopAction::ScanMemory)];
                 if player.hero.aug_mode == AugMode::Implants {
-                    list.push(("ОТКАЗ: Кибер-импланты блокируют пси-резонанс!".to_string(), 0, ShopAction::PsiRemove));
+                    list.push((if lang == Lang::En { "DENIED: Cyber-implants block psi-resonance!" } else { "ОТКАЗ: Кибер-импланты блокируют пси-резонанс!" }.to_string(), 0, ShopAction::PsiRemove));
                 } else {
-                    list.push(("Резонанс Кристалла Пустоты (+2 Пси) [Кристалл]".to_string(), 120, ShopAction::PsiVoid));
-                    list.push(("Резонанс Кристалла Потока (+2 Выносл.) [Кристалл]".to_string(), 120, ShopAction::PsiFlow));
-                    list.push(("Извлечь пси-кристаллы (очистить слоты)".to_string(), 50, ShopAction::PsiRemove));
+                    list.push((if lang == Lang::En { "Void Crystal Resonance (+2 Psi) [Crystal]" } else { "Резонанс Кристалла Пустоты (+2 Пси) [Кристалл]" }.to_string(), 120, ShopAction::PsiVoid));
+                    list.push((if lang == Lang::En { "Flow Crystal Resonance (+2 Endurance) [Crystal]" } else { "Резонанс Кристалла Потока (+2 Выносл.) [Кристалл]" }.to_string(), 120, ShopAction::PsiFlow));
+                    list.push((if lang == Lang::En { "Remove psi-crystals (clear slots)" } else { "Извлечь пси-кристаллы (очистить слоты)" }.to_string(), 50, ShopAction::PsiRemove));
                 }
                 list
             }
-            BuildingKind::Hotel => vec![("Снять номер и восстановиться (HP 100%)".to_string(), 20, ShopAction::HotelRest)],
+            BuildingKind::Hotel => vec![(if lang == Lang::En { "Rent room and recover (HP 100%)" } else { "Снять номер и восстановиться (HP 100%)" }.to_string(), 20, ShopAction::HotelRest)],
             BuildingKind::Palace => vec![
-                ("Отдохнуть в личных покоях (Здоровье 100%, БЕСПЛАТНО)".to_string(), 0, ShopAction::PalaceHeal),
+                (if lang == Lang::En { "Rest in royal quarters (Health 100%, FREE)" } else { "Отдохнуть в личных покоях (Здоровье 100%, БЕСПЛАТНО)" }.to_string(), 0, ShopAction::PalaceHeal),
             ],
             BuildingKind::Admin => {
                 let r_idx = match self.race { Race::Humans => 0, Race::Cyborgs => 1, Race::Reptilians => 2, Race::Insectoids => 3, Race::Psionics => 4, Race::AncientAI => 0 };
-                let mut list = vec![("Оплатить пошлину и улучшить репутацию (+10)".to_string(), 100, ShopAction::AdminRep)];
+                let mut list = vec![(if lang == Lang::En { "Pay diplomatic fee (+10 reputation)" } else { "Оплатить пошлину и улучшить репутацию (+10)" }.to_string(), 100, ShopAction::AdminRep)];
                 if player.reputation[r_idx] >= 100 {
                     let st = player.race_quests.status[r_idx];
                     if st == 0 {
-                        list.push((format!("СПЕЦЗАДАНИЕ РАСЫ [{}]: Поручение Совета (100 реп.)", self.race.name()), 0, ShopAction::AcceptRaceQuest(r_idx)));
+                        list.push((if lang == Lang::En { format!("FACTION TRIAL [{}]: Council Mandate (100 rep)", self.race.name_lang(lang)) } else { format!("СПЕЦЗАДАНИЕ РАСЫ [{}]: Поручение Совета (100 реп.)", self.race.name()) }, 0, ShopAction::AcceptRaceQuest(r_idx)));
                     } else if st == 1 {
                         let t_sys = &galaxy.systems[player.race_quests.target_sys[r_idx]].name;
                         let done = match r_idx { 0 => player.race_quests.progress[0] >= 3, 3 => player.race_quests.progress[3] >= 5, _ => player.race_quests.progress[r_idx] >= 1 };
                         if done {
-                            list.push((format!("ПОЛУЧИТЬ СУПЕР-ПРИЗ РАСЫ [{}]!", self.race.name()), 0, ShopAction::ClaimRaceReward(r_idx)));
+                            list.push((if lang == Lang::En { format!("CLAIM FACTION GRAND REWARD [{}]!", self.race.name_lang(lang)) } else { format!("ПОЛУЧИТЬ СУПЕР-ПРИЗ РАСЫ [{}]!", self.race.name()) }, 0, ShopAction::ClaimRaceReward(r_idx)));
                         } else {
-                            list.push((format!("Задание активно -> система {} ({})", t_sys, player.race_quests.progress[r_idx]), 0, ShopAction::AcceptRaceQuest(r_idx)));
+                            list.push((if lang == Lang::En { format!("Trial active -> system {} ({})", t_sys, player.race_quests.progress[r_idx]) } else { format!("Задание активно -> система {} ({})", t_sys, player.race_quests.progress[r_idx]) }, 0, ShopAction::AcceptRaceQuest(r_idx)));
                         }
                     }
                 }
                 for (i, c) in player.contracts.iter().enumerate() {
                     let pen = c.penalty();
-                    list.push((format!("Отменить контракт: {} (штраф {} кр.)", c.target_name, pen), pen, ShopAction::CancelContract(i)));
+                    list.push((if lang == Lang::En { format!("Cancel contract: {} (penalty {} cr.)", c.target_name, pen) } else { format!("Отменить контракт: {} (штраф {} кр.)", c.target_name, pen) }, pen, ShopAction::CancelContract(i)));
                 }
                 list
             }
             BuildingKind::BlackMarket => {
                 let mut list = vec![
-                    ("Нелегальный стимулятор рефлексов (+1 Реакция)".to_string(), 95, ShopAction::BlackMarketStim),
+                    (if lang == Lang::En { "Illegal reflex stimulator (+1 Reaction)" } else { "Нелегальный стимулятор рефлексов (+1 Реакция)" }.to_string(), 95, ShopAction::BlackMarketStim),
                 ];
                 if player.main_quest.stage == 2 && sys_id == t[2] && !player.main_quest.keys_collected[2] {
-                    list.push(("Перехватить 3-й фрагмент памяти у наемников (Сюжет)".to_string(), 0, ShopAction::BlackMarketQuestKey));
+                    list.push((if lang == Lang::En { "Intercept 3rd memory shard from mercenaries (Story)" } else { "Перехватить 3-й фрагмент памяти у наемников (Сюжет)" }.to_string(), 0, ShopAction::BlackMarketQuestKey));
                 }
                 list
             }
                     }
     }
 
-    pub fn draw(&self, canvas: &mut Canvas, map_w: usize, map_h: usize, player: &PlayerState, galaxy: &Galaxy) {
-        let (_, title, color) = self.kind.label();
+    pub fn draw(&self, canvas: &mut Canvas, map_w: usize, map_h: usize, player: &PlayerState, galaxy: &Galaxy, lang: Lang) {
+        let (_, title, color) = self.kind.label_lang(lang);
         canvas.draw_box(0, 0, map_w, map_h, &format!("{} — {}", title.to_uppercase(), self.planet_name), color);
 
         canvas.draw_text(
             4,
             2,
-            &format!("Кредиты: {} кр. | Трюм: {}/{} т | Контракты: {}/4", player.ship.credits, player.cargo_used(), player.ship.cargo_max, player.contracts.len()),
+            &if lang == Lang::En { format!("Credits: {} cr. | Cargo: {}/{}t | Jobs: {}/4", player.ship.credits, player.cargo_used(), player.ship.cargo_max, player.contracts.len()) } else { format!("Кредиты: {} кр. | Трюм: {}/{} т | Контракты: {}/4", player.ship.credits, player.cargo_used(), player.ship.cargo_max, player.contracts.len()) },
             Color::Yellow,
         );
         let sub = if matches!(self.kind, BuildingKind::Armory | BuildingKind::Shipyard | BuildingKind::SciCenter | BuildingKind::Bar) {
-            "Выберите позицию (1-6) или нажмите [R] для смены списка:"
+            if lang == Lang::En { "Select an option (1-6) or press [R] to refresh list:" } else { "Выберите позицию (1-6) или нажмите [R] для смены списка:" }
         } else {
-            "Выберите действие (нажмите цифру):"
+            if lang == Lang::En { "Select an action (press number):" } else { "Выберите действие (нажмите цифру):" }
         };
         canvas.draw_text(4, 4, sub, Color::Grey);
 
-        let opts = self.items(player, galaxy);
+        let opts = self.items(player, galaxy, lang);
         for (idx, (label, cost, _)) in opts.iter().enumerate() {
-            let cost_str = if *cost > 0 { format!(" [{} кр.]", cost) } else { String::new() };
+            let cost_str = if *cost > 0 { if lang == Lang::En { format!(" [{} cr.]", cost) } else { format!(" [{} кр.]", cost) } } else { String::new() };
             canvas.draw_text_clipped(4, 6 + idx * 2, map_w.saturating_sub(8), &format!("[{}] {}{}", idx + 1, label, cost_str), Color::White);
         }
-        canvas.draw_text(4, map_h.saturating_sub(3), "[Q] Выйти на улицу города | [Esc] Меню паузы", Color::Yellow);
+        canvas.draw_text(4, map_h.saturating_sub(3), if lang == Lang::En { "[Q] Exit to city street | [Esc] Pause menu" } else { "[Q] Выйти на улицу города | [Esc] Меню паузы" }, Color::Yellow);
     }
     pub fn handle_key(
         &mut self,
@@ -274,6 +274,7 @@ BuildingKind::Bank => {
         player: &mut PlayerState,
         galaxy: &Galaxy,
         log: &mut Vec<String>,
+        lang: Lang,
     ) -> BuildingActionResult {
 if matches!(code, KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Char('й') | KeyCode::Char('Й')) {
     return BuildingActionResult::CloseBuilding;
@@ -295,7 +296,7 @@ if matches!(code, KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Char('й') 
         };
 
         let Some(idx) = choice else { return BuildingActionResult::Stay; };
-        let opts = self.items(player, galaxy);
+        let opts = self.items(player, galaxy, lang);
         let Some((_, cost, action)) = opts.get(idx).cloned() else { return BuildingActionResult::Stay; };
 
         if player.ship.credits < cost {
@@ -324,7 +325,7 @@ if matches!(code, KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Char('й') 
                 log.push("Аккумулятор вездехода заряжен на 100%.".to_string());
             }
             ShopAction::Launch => {
-                log.push("Запуск двигателей. Взлет на орбиту...".to_string());
+                log.push(if lang == Lang::En { "Engines ignited. Launching into orbit...".to_string() } else { "Запуск двигателей. Взлет на орбиту...".to_string() });
                 return BuildingActionResult::LaunchToOrbit;
             }
             ShopAction::UpgradeHull => {

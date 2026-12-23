@@ -118,11 +118,15 @@ pub struct PlayerState {
 }
 
 impl PlayerState {
-    pub fn new(start_system: usize, galaxy: &Galaxy) -> Self {
-        Self::new_with_scenario(start_system, galaxy, StoryScenario::EchoProtocol)
+    pub fn new_with_scenario(start_system: usize, galaxy: &Galaxy, scenario: StoryScenario) -> Self {
+        Self::new_full(start_system, galaxy, scenario, false)
     }
 
-    pub fn new_with_scenario(start_system: usize, galaxy: &Galaxy, scenario: StoryScenario) -> Self {
+    pub fn new(start_system: usize, galaxy: &Galaxy) -> Self {
+        Self::new_full(start_system, galaxy, StoryScenario::EchoProtocol, false)
+    }
+
+    pub fn new_full(start_system: usize, galaxy: &Galaxy, scenario: StoryScenario, is_en: bool) -> Self {
         let find_sys = |race: Option<Race>, need_inhabited: bool, fallback: usize| -> usize {
             galaxy.systems.iter().skip(1).find(|s| {
                 !s.is_citadel
@@ -191,16 +195,23 @@ impl PlayerState {
                 completed: false,
             },
             contracts: Vec::new(),
-            notes: if scenario == StoryScenario::EventHorizon {
-                vec![
+            notes: match (scenario, is_en) {
+                (StoryScenario::EventHorizon, true) => vec![
+                    "Detected abnormal expansion of an artificial black hole at the sector edge.".to_string(),
+                    "Must scan the gravity rift on a barren planet and warn the Five Councils.".to_string(),
+                ],
+                (StoryScenario::EventHorizon, false) => vec![
                     "Зафиксирован аномальный рост черной дыры на окраине сектора.".to_string(),
                     "Нужно замерить грави-разлом на мертвой планете и предупредить Советы рас.".to_string(),
-                ]
-            } else {
-                vec![
+                ],
+                (StoryScenario::EchoProtocol, true) => vec![
+                    "Woke up in the pilot seat. Complete memory loss.".to_string(),
+                    "Hull breached by an unknown weapon signature.".to_string(),
+                ],
+                (StoryScenario::EchoProtocol, false) => vec![
                     "Очнулся в кресле пилота. Полная потеря памяти.".to_string(),
                     "Обшивка пробита неизвестным типом оружия.".to_string(),
-                ]
+                ],
             },
             reputation: [10, 0, -10, 5, 0],
             sys_pirates: init_pirates,

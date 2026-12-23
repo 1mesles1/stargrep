@@ -1,3 +1,4 @@
+use crate::options::Lang;
 use crate::world::{Galaxy, Race, SeedRng};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -28,6 +29,18 @@ impl Contract {
         ((self.reward * 30) / 100).max(40)
     }
 
+    pub fn kind_tag_lang(&self, lang: Lang) -> &'static str {
+        if lang == Lang::Ru { return self.kind_tag(); }
+        match self.kind {
+            ContractKind::Freight => "Freight",
+            ContractKind::Courier => "Courier",
+            ContractKind::Survey => "Survey",
+            ContractKind::SalvageRobots => "Salvage",
+            ContractKind::OrbitBounty => "Bounty",
+            ContractKind::LostBeacon => "Beacon",
+        }
+    }
+
     pub fn kind_tag(&self) -> &'static str {
         match self.kind {
             ContractKind::Freight => "Фрахт",
@@ -47,12 +60,14 @@ pub fn generate_bar_contracts(
     origin_planet: &str,
     issuer_race: Race,
     seed: u64,
+    lang: Lang,
 ) -> Vec<Contract> {
     let mut rng = SeedRng::new(seed);
     let mut list = Vec::with_capacity(3);
 
-    let freight_goods = ["руду титана", "промышленные полимеры", "сельхоз-оборудование", "строительные модули", "топливные ячейки"];
-    let courier_goods = ["дипломатический пакет", "крио-вакцину", "шифровальный модуль", "секретные архивы"];
+    let is_en = lang == Lang::En;
+    let freight_goods = if is_en { ["titanium ore", "industrial polymers", "agro-machinery", "habitat modules", "fuel cells"] } else { ["руду титана", "промышленные полимеры", "сельхоз-оборудование", "строительные модули", "топливные ячейки"] };
+    let courier_goods = if is_en { ["diplomatic pouch", "cryo-vaccine", "cipher module", "classified archives"] } else { ["дипломатический пакет", "крио-вакцину", "шифровальный модуль", "секретные архивы"] };
     let special_kinds = [
         ContractKind::Courier,
         ContractKind::Survey,
@@ -112,28 +127,28 @@ pub fn generate_bar_contracts(
                 let tons = rng.range(5, 45);
                 let good = freight_goods[(rng.next_u64() as usize) % freight_goods.len()];
                 let rew = 80 + (dist / 2) + tons * 7;
-                (tons, rew, format!("Перевезти {} ({} т) на {}", good, tons, target_name))
+                (tons, rew, if is_en { format!("Haul {} ({}t) to {}", good, tons, target_name) } else { format!("Перевезти {} ({} т) на {}", good, tons, target_name) })
             }
             ContractKind::Courier => {
                 let good = courier_goods[(rng.next_u64() as usize) % courier_goods.len()];
                 let rew = 120 + (dist / 2) + rng.range(15, 45);
-                (1, rew, format!("Курьер: доставить {} (1 т) на {}", good, target_name))
+                (1, rew, if is_en { format!("Courier: deliver {} (1t) to {}", good, target_name) } else { format!("Курьер: доставить {} (1 т) на {}", good, target_name) })
             }
             ContractKind::Survey => {
                 let rew = 130 + (dist / 2) + rng.range(20, 50);
-                (0, rew, format!("Георазведка аномалии на {}", target_name))
+                (0, rew, if is_en { format!("Survey anomaly on {}", target_name) } else { format!("Георазведка аномалии на {}", target_name) })
             }
             ContractKind::SalvageRobots => {
                 let rew = 160 + (dist / 2) + rng.range(30, 60);
-                (3, rew, format!("Отбить груз у роботов на {} (3 т)", target_name))
+                (3, rew, if is_en { format!("Recover cargo from bots on {} (3t)", target_name) } else { format!("Отбить груз у роботов на {} (3 т)", target_name) })
             }
             ContractKind::OrbitBounty => {
                 let rew = 150 + (dist / 2) + rng.range(25, 55);
-                (0, rew, format!("Зачистка орбиты в системе {}", target_name))
+                (0, rew, if is_en { format!("Clear pirates in {} orbit", target_name) } else { format!("Зачистка орбиты в системе {}", target_name) })
             }
             ContractKind::LostBeacon => {
                 let rew = 135 + (dist / 2) + rng.range(20, 50);
-                (1, rew, format!("Найти пропавший маяк в системе {} (1 т)", target_name))
+                (1, rew, if is_en { format!("Locate lost beacon in {} (1t)", target_name) } else { format!("Найти пропавший маяк в системе {} (1 т)", target_name) })
             }
         };
 
