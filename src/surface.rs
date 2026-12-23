@@ -53,7 +53,8 @@ impl SurfacePlan {
         let mut objects = Vec::new();
         let fuel_nodes = (planet.fuel_richness * 2 + 2) as usize;
         let ore_nodes = 4;
-        let ruin_nodes = if rng.chance(65) { 1 } else { 0 };
+        let is_quest_ruin_sys = player.ship.system_id == player.main_quest.target_systems[0];
+        let ruin_nodes = if is_quest_ruin_sys || rng.chance(65) { 1 } else { 0 };
         let rock_nodes = 26;
 
         let total = fuel_nodes + ore_nodes + ruin_nodes + rock_nodes;

@@ -297,7 +297,7 @@ pub fn tr_log(msg: &str, lang: Lang) -> String {
         ("Попадание по кораблю! Получено ", "Ship hit! Took "), ("Вы ранены! Получено ", "You are hit! Took "),
         ("Вы ранены (-", "You are wounded (-"), ("Удар по вездеходу!", "Rover hit!"),
         ("Недостаточно кредитов! Нужно ", "Not enough credits! Need "), ("Грузовой отсек расширен (+5 т). Вместимость: ", "Cargo bay expanded (+5t). Capacity: "),
-        ("На корабль установлено: ", "Installed on ship: "), ("На корабль установлен щит: ", "Installed ship shield: "),
+        ("На корабль установлено: ", "Installed on ship: "),("Установлено: ", "Installed: "),("Установлен щит: ", "Installed shield: "),("Экипировано: ", "Equipped: "),("В правую руку взят щит: ", "Equipped shield in right hand: "), ("На корабль установлен щит: ", "Installed ship shield: "),
         ("Загружена ", "Loaded "), ("Экипировано оружие: ", "Equipped weapon: "), ("Надет скафандр: ", "Equipped suit: "),
         ("В руку взят щит: ", "Equipped shield: "), ("На вездеход установлено: ", "Installed on rover: "),
         ("На вездеход установлен щит: ", "Installed rover shield: "), ("Не хватает места в трюме! Нужно ", "Not enough cargo space! Need "),
@@ -317,7 +317,7 @@ pub fn tr_log(msg: &str, lang: Lang) -> String {
         .replace("Получен 2-й фрагмент памяти!", "2nd memory shard recovered!").replace("Получен 4-й фрагмент памяти!", "4th memory shard recovered!")
         .replace("Добыт 5-й фрагмент памяти!", "5th memory shard recovered!").replace("3-й фрагмент захвачен ", "3rd shard captured ")
         .replace("! Наемники атакуют!", "! Mercenaries attacking!").replace("Уничтожен пират эскадры ", "Squadron pirate destroyed ")
-        .replace("Уничтожен робот ", "Robot destroyed ").replace("броня поглотила ", "armor absorbed ")
+        .replace("Уничтожен робот ", "Robot destroyed ").replace("броня поглотила ", "armor absorbed ").replace(" (возврат за старое: +", " (trade-in: +").replace(" (возврат за старый: +", " (trade-in: +").replace(" (возврат за замену: +", " (trade-in: +").replace(" (возврат: +", " (trade-in: +")
         .replace(" (без расхода топлива)!", " (no fuel consumed)!")
         .replace(" ходов.", " turns.")
         .replace(" при победе)!", " on victory)!")

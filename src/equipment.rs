@@ -335,6 +335,54 @@ impl HeroLoadout {
         }
     }
 
+    pub fn item_price(item: HandItem) -> i32 {
+        match item {
+            HandItem::Weapon(w) => w.stats().3,
+            HandItem::Shield(s) => s.stats().2,
+        }
+    }
+
+    pub fn equip_weapon_hand(&mut self, w: HeroWeaponKind, to_right: bool) -> i32 {
+        let (_, hands, _, _) = w.stats();
+        let mut refund = 0;
+        if hands == 2 {
+            if let Some(old) = self.left_hand.take() { refund += Self::item_price(old); }
+            if let Some(old) = self.right_hand.take() { refund += Self::item_price(old); }
+            self.left_hand = Some(HandItem::Weapon(w));
+            return refund;
+        }
+        if let Some(HandItem::Weapon(cur)) = self.left_hand {
+            if cur.stats().1 == 2 {
+                refund += Self::item_price(HandItem::Weapon(cur));
+                self.left_hand = None;
+                self.right_hand = None;
+            }
+        }
+        if to_right {
+            if let Some(old) = self.right_hand.take() { refund += Self::item_price(old); }
+            self.right_hand = Some(HandItem::Weapon(w));
+        } else {
+            if let Some(old) = self.left_hand.take() { refund += Self::item_price(old); }
+            self.left_hand = Some(HandItem::Weapon(w));
+        }
+        refund
+    }
+
+    pub fn equip_shield_refund(&mut self, s: HandShieldKind) -> i32 {
+        let mut refund = 0;
+        if let Some(HandItem::Weapon(cur)) = self.left_hand {
+            if cur.stats().1 == 2 {
+                refund += Self::item_price(HandItem::Weapon(cur));
+                self.left_hand = None;
+            }
+        }
+        if let Some(old) = self.right_hand.take() {
+            refund += Self::item_price(old);
+        }
+        self.right_hand = Some(HandItem::Shield(s));
+        refund
+    }
+
     /// Экипировать оружие с учетом 1-ручного или 2-ручного хвата
     pub fn equip_weapon(&mut self, w: HeroWeaponKind) {
         let (_, hands, _, _) = w.stats();

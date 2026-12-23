@@ -29,7 +29,7 @@ pub enum ShopAction {
     BuyShipWeapon(ShipWeaponKind),
     BuyShipShield(ShipShieldKind),
     BuyMissile(MissileKind),
-    BuyHeroWeapon(HeroWeaponKind),
+    BuyHeroWeapon(HeroWeaponKind, bool),
     BuySuit(SuitKind),
     BuyHandShield(HandShieldKind),
     BuyRoverWeapon(RoverWeaponKind),
@@ -111,11 +111,13 @@ impl BuildingMenu {
                 let w2 = HeroWeaponKind::all()[(rng.next_u64() as usize) % 11];
                 let suit = SuitKind::all()[(rng.next_u64() as usize) % 3];
                 let shd = HandShieldKind::all()[(rng.next_u64() as usize) % 3];
+                let h1 = if w1.stats().1 == 2 { if lang == Lang::En { "[2-Hands]" } else { "[2-руки]" } } else if lang == Lang::En { "[L-Hand]" } else { "[Л-рука]" };
+                let h2 = if w2.stats().1 == 2 { if lang == Lang::En { "[2-Hands]" } else { "[2-руки]" } } else if lang == Lang::En { "[R-Hand]" } else { "[П-рука]" };
                 vec![
-                    (if lang == Lang::En { format!("Weapon: {} ({}H, dmg {})", w1.stats_lang(lang).0, w1.stats_lang(lang).1, w1.stats_lang(lang).2) } else { format!("Оружие: {} ({}р, урон {})", w1.stats_lang(lang).0, w1.stats_lang(lang).1, w1.stats_lang(lang).2) }, w1.stats_lang(lang).3, ShopAction::BuyHeroWeapon(w1)),
-                    (if lang == Lang::En { format!("Weapon: {} ({}H, dmg {})", w2.stats_lang(lang).0, w2.stats_lang(lang).1, w2.stats_lang(lang).2) } else { format!("Оружие: {} ({}р, урон {})", w2.stats_lang(lang).0, w2.stats_lang(lang).1, w2.stats_lang(lang).2) }, w2.stats_lang(lang).3, ShopAction::BuyHeroWeapon(w2)),
-                    (if lang == Lang::En { format!("Armor: {} (def {})", suit.stats_lang(lang).0, suit.stats_lang(lang).1) } else { format!("Броня: {} (защ. {})", suit.stats_lang(lang).0, suit.stats_lang(lang).1) }, suit.stats_lang(lang).2, ShopAction::BuySuit(suit)),
-                    (if lang == Lang::En { format!("Shield (1H): {} (def {})", shd.stats_lang(lang).0, shd.stats_lang(lang).1) } else { format!("Щит (1р): {} (защ. {})", shd.stats_lang(lang).0, shd.stats_lang(lang).1) }, shd.stats_lang(lang).2, ShopAction::BuyHandShield(shd)),
+                    (if lang == Lang::En { format!("{} {} (dmg {})", h1, w1.stats_lang(lang).0, w1.stats_lang(lang).2) } else { format!("{} {} (урон {})", h1, w1.stats_lang(lang).0, w1.stats_lang(lang).2) }, w1.stats_lang(lang).3, ShopAction::BuyHeroWeapon(w1, false)),
+                    (if lang == Lang::En { format!("{} {} (dmg {})", h2, w2.stats_lang(lang).0, w2.stats_lang(lang).2) } else { format!("{} {} (урон {})", h2, w2.stats_lang(lang).0, w2.stats_lang(lang).2) }, w2.stats_lang(lang).3, ShopAction::BuyHeroWeapon(w2, true)),
+                    (if lang == Lang::En { format!("[Suit] {} (def {})", suit.stats_lang(lang).0, suit.stats_lang(lang).1) } else { format!("[Броня] {} (защ. {})", suit.stats_lang(lang).0, suit.stats_lang(lang).1) }, suit.stats_lang(lang).2, ShopAction::BuySuit(suit)),
+                    (if lang == Lang::En { format!("[R-Hand Shield] {} (def +{})", shd.stats_lang(lang).0, shd.stats_lang(lang).1) } else { format!("[П-рука Щит] {} (защ. +{})", shd.stats_lang(lang).0, shd.stats_lang(lang).1) }, shd.stats_lang(lang).2, ShopAction::BuyHandShield(shd)),
                 ]
             }
             BuildingKind::SciCenter => {
@@ -357,47 +359,50 @@ if matches!(code, KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Char('й') 
                 }
             }
             ShopAction::BuyShipWeapon(w) => {
-                player.ship.credits -= cost;
+                let r = player.ship_gear.weapon.map(|o| o.stats().2).unwrap_or(0);
+                player.ship.credits = player.ship.credits - cost + r;
                 player.ship_gear.weapon = Some(w);
-                log.push(format!("На корабль установлено: {}.", w.stats().0));
+                log.push(if r > 0 { format!("Установлено: {} (возврат за старое: +{} кр.).", w.stats().0, r) } else { format!("На корабль установлено: {}.", w.stats().0) });
             }
             ShopAction::BuyShipShield(s) => {
-                player.ship.credits -= cost;
+                let r = player.ship_gear.shield.map(|o| o.stats().2).unwrap_or(0);
+                player.ship.credits = player.ship.credits - cost + r;
                 player.ship_gear.shield = Some(s);
-                log.push(format!("На корабль установлен щит: {}.", s.stats().0));
+                log.push(if r > 0 { format!("Установлен щит: {} (возврат за старое: +{} кр.).", s.stats().0, r) } else { format!("На корабль установлен щит: {}.", s.stats().0) });
             }
             ShopAction::BuyMissile(m) => {
                 if player.ship_gear.buy_missile(m) {
                     player.ship.credits -= cost;
                     log.push(format!("Загружена {} ({}/3 шт.).", m.stats().0, player.ship_gear.missile_count));
-                } else {
-                    log.push("Ракетный отсек полон (максимум 3 одинаковые ракеты)!".to_string());
-                }
+                } else { log.push("Ракетный отсек полон (максимум 3 одинаковые ракеты)!".to_string()); }
             }
-            ShopAction::BuyHeroWeapon(w) => {
-                player.ship.credits -= cost;
-                player.hero_gear.equip_weapon(w);
-                log.push(format!("Экипировано оружие: {} ({}).", w.stats().0, player.hero_gear.summary()));
+            ShopAction::BuyHeroWeapon(w, to_right) => {
+                let r = player.hero_gear.equip_weapon_hand(w, to_right);
+                player.ship.credits = player.ship.credits - cost + r;
+                log.push(if r > 0 { format!("Экипировано: {} (возврат за замену: +{} кр.).", w.stats().0, r) } else { format!("Экипировано оружие: {} ({}).", w.stats().0, player.hero_gear.summary()) });
             }
             ShopAction::BuySuit(s) => {
-                player.ship.credits -= cost;
+                let r = player.hero_gear.suit.map(|o| o.stats().2).unwrap_or(0);
+                player.ship.credits = player.ship.credits - cost + r;
                 player.hero_gear.suit = Some(s);
-                log.push(format!("Надет скафандр: {}.", s.stats().0));
+                log.push(if r > 0 { format!("Надет скафандр: {} (возврат за старый: +{} кр.).", s.stats().0, r) } else { format!("Надет скафандр: {}.", s.stats().0) });
             }
             ShopAction::BuyHandShield(s) => {
-                player.ship.credits -= cost;
-                player.hero_gear.equip_shield(s);
-                log.push(format!("В руку взят щит: {} ({}).", s.stats().0, player.hero_gear.summary()));
+                let r = player.hero_gear.equip_shield_refund(s);
+                player.ship.credits = player.ship.credits - cost + r;
+                log.push(if r > 0 { format!("В правую руку взят щит: {} (возврат: +{} кр.).", s.stats().0, r) } else { format!("В правую руку взят щит: {} ({}).", s.stats().0, player.hero_gear.summary()) });
             }
             ShopAction::BuyRoverWeapon(w) => {
-                player.ship.credits -= cost;
+                let r = player.rover_gear.weapon.map(|o| o.stats().2).unwrap_or(0);
+                player.ship.credits = player.ship.credits - cost + r;
                 player.rover_gear.weapon = Some(w);
-                log.push(format!("На вездеход установлено: {}.", w.stats().0));
+                log.push(if r > 0 { format!("На вездеход установлено: {} (возврат: +{} кр.).", w.stats().0, r) } else { format!("На вездеход установлено: {}.", w.stats().0) });
             }
             ShopAction::BuyRoverShield(s) => {
-                player.ship.credits -= cost;
+                let r = player.rover_gear.shield.map(|o| o.stats().2).unwrap_or(0);
+                player.ship.credits = player.ship.credits - cost + r;
                 player.rover_gear.shield = Some(s);
-                log.push(format!("На вездеход установлен щит: {}.", s.stats().0));
+                log.push(if r > 0 { format!("На вездеход установлен щит: {} (возврат: +{} кр.).", s.stats().0, r) } else { format!("На вездеход установлен щит: {}.", s.stats().0) });
             }
             ShopAction::TakeContract(c) => {
                 if player.contracts.len() >= 4 {
