@@ -399,7 +399,7 @@ impl CombatState {
         if self.enemy_hp <= 0 {
             player.ship.credits += self.reward_credits;
             let xp_gain = if self.boss_tag.is_some() { 180 } else { 65 };
-            player.add_xp(xp_gain, 30, self.is_en, global_log);
+            player.add_xp(xp_gain, player.hero.max_level, self.is_en, global_log);
             if self.kind == CombatKind::Space && self.boss_tag.is_none() {
                 if self.is_unknown_ai {
                     player.sys_ai = player.sys_ai.saturating_sub(1);

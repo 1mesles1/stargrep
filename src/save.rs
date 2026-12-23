@@ -132,12 +132,19 @@ lines.push(format!(
         "SCENARIO={}",
         if player.main_quest.scenario == StoryScenario::EventHorizon { 1 } else { 0 }
     ));
+    let mut keys_mask: u8 = 0;
+    for i in 0..5 {
+        if player.main_quest.keys_collected[i] {
+            keys_mask |= 1 << i;
+        }
+    }
     lines.push(format!(
-        "QUEST={},{},{},{}",
+        "QUEST={},{},{},{},{}",
         player.main_quest.stage,
         player.main_quest.keys_count(),
         if player.main_quest.ai_revealed { 1 } else { 0 },
-        if player.main_quest.completed { 1 } else { 0 }
+        if player.main_quest.completed { 1 } else { 0 },
+        keys_mask
     ));
     lines.push(format!(
         "REP={},{},{},{},{}",
@@ -282,10 +289,17 @@ if p.len() >= 10 {
             }
         } else if let Some(v) = line.strip_prefix("QUEST=") {
             let p: Vec<u8> = v.split(',').filter_map(|s| s.parse().ok()).collect();
-            if p.len() == 4 {
+            if p.len() >= 4 {
                 player.main_quest.stage = p[0];
-                for i in 0..(p[1].min(5) as usize) {
-                    player.main_quest.keys_collected[i] = true;
+                if p.len() >= 5 {
+                    let mask = p[4];
+                    for i in 0..5 {
+                        player.main_quest.keys_collected[i] = (mask & (1 << i)) != 0;
+                    }
+                } else {
+                    for i in 0..(p[1].min(5) as usize) {
+                        player.main_quest.keys_collected[i] = true;
+                    }
                 }
                 player.main_quest.ai_revealed = p[2] == 1;
                 player.main_quest.completed = p[3] == 1;

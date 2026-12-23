@@ -44,6 +44,7 @@ pub struct HeroStats {
     pub xp: u32,
     pub stat_points: u8,
     pub stim_uses: u8,
+    pub max_level: u8,
 }
 
 pub struct ShipState {
@@ -123,7 +124,8 @@ pub struct PlayerState {
 
 impl PlayerState {
     pub fn add_xp(&mut self, amount: u32, max_level: u8, is_en: bool, log: &mut Vec<String>) {
-        let cap = max_level.clamp(10, 30);
+        let cap = max_level.max(self.hero.max_level).clamp(10, 30);
+        self.hero.max_level = cap;
         if self.hero.level >= cap {
             return;
         }
@@ -211,6 +213,7 @@ impl PlayerState {
                 xp: 0,
                 stat_points: 0,
                 stim_uses: 0,
+                max_level: 10,
             },
             ship: ShipState {
                 system_id: start_system,

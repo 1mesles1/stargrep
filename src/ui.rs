@@ -45,34 +45,34 @@ pub fn draw_right_panel(
         RightTab::Main => {
             canvas.draw_text(rx, 3, &if lang == Lang::En { format!("Turn: {:<5} Credits: {} cr.", turn, player.ship.credits) } else { format!("Ход: {:<6} Кредиты: {} кр.", turn, player.ship.credits) }, Color::Yellow);
 
-            canvas.draw_text(rx, 5, if lang == Lang::En { "── SHIP & ROVER ───────────────────────────" } else { "── КОРАБЛЬ И ВЕЗДЕХОД ─────────────────────" }, Color::DarkGrey);
+            canvas.draw_text(rx, 4, if lang == Lang::En { "── SHIP & ROVER ───────────────────────────" } else { "── КОРАБЛЬ И ВЕЗДЕХОД ─────────────────────" }, Color::DarkGrey);
             let hull_col = if player.ship.hull < 50 { Color::Red } else { Color::Green };
             canvas.draw_text(
                 rx,
-                6,
+                5,
                 &if lang == Lang::En { format!("Hull: {}/{}    Fuel: {}/{}", player.ship.hull, player.ship.max_hull, player.ship.fuel, player.ship.max_fuel) } else { format!("Корпус: {}/{}  Топл: {}/{}", player.ship.hull, player.ship.max_hull, player.ship.fuel, player.ship.max_fuel) },
                 hull_col,
             );
             let none_s = if lang == Lang::En { "None" } else { "Нет" };
             let s_wpn = player.ship_gear.weapon.map(|w| format!("{} ({})", w.stats_lang(lang).0, w.stats_lang(lang).1)).unwrap_or_else(|| none_s.to_string());
             let s_shd = player.ship_gear.shield.map(|s| format!("{} ({})", s.stats_lang(lang).0, s.stats_lang(lang).1)).unwrap_or_else(|| none_s.to_string());
-            canvas.draw_text_clipped(rx, 7, text_w, &if lang == Lang::En { format!("Weapon: {}", s_wpn) } else { format!("Орудие: {}", s_wpn) }, Color::Cyan);
-            canvas.draw_text_clipped(rx, 8, text_w, &if lang == Lang::En { format!("Shield: {}", s_shd) } else { format!("Щит: {}", s_shd) }, Color::Cyan);
+            canvas.draw_text_clipped(rx, 6, text_w, &if lang == Lang::En { format!("Weapon: {}", s_wpn) } else { format!("Орудие: {}", s_wpn) }, Color::Cyan);
+            canvas.draw_text_clipped(rx, 7, text_w, &if lang == Lang::En { format!("Shield: {}", s_shd) } else { format!("Щит: {}", s_shd) }, Color::Cyan);
 
             let msl_str = match (player.ship_gear.missile_type, player.ship_gear.missile_count) {
                 (Some(m), cnt) if cnt > 0 => format!("{} ({}/3)", m.stats_lang(lang).0, cnt),
                 _ => if lang == Lang::En { "Empty (0/3)".to_string() } else { "Пусто (0/3)".to_string() },
             };
-            canvas.draw_text_clipped(rx, 9, text_w, &if lang == Lang::En { format!("Cargo: {}/{}t (Ore:{}t Scrap:{}t)", player.cargo_used(), player.ship.cargo_max, player.ship.ore_tons, player.ship.scrap_tons) } else { format!("Трюм: {}/{} т (Руда:{}т Лом:{}т)", player.cargo_used(), player.ship.cargo_max, player.ship.ore_tons, player.ship.scrap_tons) }, Color::Yellow);
+            canvas.draw_text_clipped(rx, 8, text_w, &if lang == Lang::En { format!("Cargo: {}/{}t (Ore:{}t Scrap:{}t)", player.cargo_used(), player.ship.cargo_max, player.ship.ore_tons, player.ship.scrap_tons) } else { format!("Трюм: {}/{} т (Руда:{}т Лом:{}т)", player.cargo_used(), player.ship.cargo_max, player.ship.ore_tons, player.ship.scrap_tons) }, Color::Yellow);
             let debt_str = if player.ship.bank_debt > 0 { if lang == Lang::En { format!(" | Debt: {} cr.", player.ship.bank_debt) } else { format!(" | Долг: {} кр.", player.ship.bank_debt) } } else { String::new() };
-            canvas.draw_text_clipped(rx, 10, text_w, &if lang == Lang::En { format!("Rover: {}% (Dmg:{} Def:{})", player.ship.rover_charge, player.rover_gear.damage(), player.rover_gear.defense()) } else { format!("Вездеход: {}% (Урон:{} Защ:{})", player.ship.rover_charge, player.rover_gear.damage(), player.rover_gear.defense()) }, Color::White);
-            canvas.draw_text_clipped(rx, 11, text_w, &if lang == Lang::En { format!("Missiles: {}{}", msl_str, debt_str) } else { format!("Ракеты: {}{}", msl_str, debt_str) }, if player.ship.bank_debt > 0 { Color::Red } else { Color::Grey });
+            canvas.draw_text_clipped(rx, 9, text_w, &if lang == Lang::En { format!("Rover: {}% (Dmg:{} Def:{})", player.ship.rover_charge, player.rover_gear.damage(), player.rover_gear.defense()) } else { format!("Вездеход: {}% (Урон:{} Защ:{})", player.ship.rover_charge, player.rover_gear.damage(), player.rover_gear.defense()) }, Color::White);
+            canvas.draw_text_clipped(rx, 10, text_w, &if lang == Lang::En { format!("Missiles: {}{}", msl_str, debt_str) } else { format!("Ракеты: {}{}", msl_str, debt_str) }, if player.ship.bank_debt > 0 { Color::Red } else { Color::Grey });
 
-            canvas.draw_text(rx, 13, if lang == Lang::En { "── PILOT & GEAR ───────────────────────────" } else { "── ПИЛОТ И СНАРЯЖЕНИЕ ─────────────────────" }, Color::DarkGrey);
-            canvas.draw_text(rx, 14, &if lang == Lang::En { format!("HP: {}/{}  STR:{} END:{} REA:{} PSI:{}", player.hero.health, player.hero.max_health, player.hero.strength, player.hero.endurance, player.hero.reaction, player.hero.psi) } else { format!("Здор: {}/{}  Сил:{} Вын:{} Реак:{} Пси:{}", player.hero.health, player.hero.max_health, player.hero.strength, player.hero.endurance, player.hero.reaction, player.hero.psi) }, Color::Green);
+            canvas.draw_text(rx, 11, if lang == Lang::En { "── PILOT & GEAR ───────────────────────────" } else { "── ПИЛОТ И СНАРЯЖЕНИЕ ─────────────────────" }, Color::DarkGrey);
+            canvas.draw_text(rx, 12, &if lang == Lang::En { format!("HP: {}/{}  STR:{} END:{} REA:{} PSI:{}", player.hero.health, player.hero.max_health, player.hero.strength, player.hero.endurance, player.hero.reaction, player.hero.psi) } else { format!("Здор: {}/{}  Сил:{} Вын:{} Реак:{} Пси:{}", player.hero.health, player.hero.max_health, player.hero.strength, player.hero.endurance, player.hero.reaction, player.hero.psi) }, Color::Green);
             let no_suit = if lang == Lang::En { "No suit" } else { "Без скафандра" };
             let suit_name = player.hero_gear.suit.map(|s| s.stats_lang(lang).0).unwrap_or(no_suit);
-            canvas.draw_text_clipped(rx, 15, text_w, &if lang == Lang::En { format!("Armor: {} (Total Def: {})", suit_name, player.hero_gear.total_defense()) } else { format!("Броня: {} (Общ. защ: {})", suit_name, player.hero_gear.total_defense()) }, Color::White);
+            canvas.draw_text_clipped(rx, 13, text_w, &if lang == Lang::En { format!("Armor: {} (Total Def: {})", suit_name, player.hero_gear.total_defense()) } else { format!("Броня: {} (Общ. защ: {})", suit_name, player.hero_gear.total_defense()) }, Color::White);
 
             let empty_h = if lang == Lang::En { "Empty".to_string() } else { "Пусто".to_string() };
             let fmt_slot = |item: Option<crate::equipment::HandItem>| -> String {
@@ -91,15 +91,15 @@ pub fn draw_right_panel(
                 if lang == Lang::En { "Right hand: [Occupied by 2H]".to_string() } else { "Правая рука: [Занята 2р]".to_string() }
             } else if lang == Lang::En { format!("Right hand: {}", fmt_slot(player.hero_gear.right_hand)) } else { format!("Правая рука: {}", fmt_slot(player.hero_gear.right_hand)) };
             let tot_dmg = if lang == Lang::En { format!("Total hands dmg: {} (+{} STR)", player.hero_gear.total_weapon_damage(), player.hero.strength) } else { format!("Общий урон рук: {} (+{} Сил)", player.hero_gear.total_weapon_damage(), player.hero.strength) };
-            canvas.draw_text_clipped(rx, 16, text_w, &left_str, Color::Yellow);
-            canvas.draw_text_clipped(rx, 17, text_w, &right_str, Color::Yellow);
-            canvas.draw_text_clipped(rx, 18, text_w, &tot_dmg, Color::Cyan);
+            canvas.draw_text_clipped(rx, 14, text_w, &left_str, Color::Yellow);
+            canvas.draw_text_clipped(rx, 15, text_w, &right_str, Color::Yellow);
+            canvas.draw_text_clipped(rx, 16, text_w, &tot_dmg, Color::Cyan);
 
             let slots = player.hero.installed_augs.len();
             let full_mod = if player.hero.stat_points > 0 {
                 if lang == Lang::En { format!("Lv:{}/{} [U: +{} PTS!] | Slots: {}/3", player.hero.level, max_level, player.hero.stat_points, slots) } else { format!("Ур:{}/{} [U: +{} ОЧКО!] | Слоты: {}/3", player.hero.level, max_level, player.hero.stat_points, slots) }
             } else if lang == Lang::En { format!("Lv:{}/{} (XP:{}/300) | Slots: {}/3", player.hero.level, max_level, player.hero.xp, slots) } else { format!("Ур:{}/{} (XP:{}/300) | Слоты: {}/3", player.hero.level, max_level, player.hero.xp, slots) };
-            canvas.draw_text_clipped(rx, 19, text_w, &full_mod, if player.hero.stat_points > 0 { Color::Yellow } else { Color::Magenta });
+            canvas.draw_text_clipped(rx, 17, text_w, &full_mod, if player.hero.stat_points > 0 { Color::Yellow } else { Color::Magenta });
 
             let mut relics: Vec<String> = Vec::new();
             if player.ship_gear.weapon == Some(crate::equipment::ShipWeaponKind::Singularity) {
@@ -124,7 +124,7 @@ pub fn draw_right_panel(
                 relics.push(if lang == Lang::En { format!("★ Void Psi-Beacon -> [T] in space ({})", cd_txt) } else { format!("★ Пси-маяк Бездны -> [T] в космосе ({})", cd_txt) });
             }
 
-            let mut cur_y = 21;
+            let mut cur_y = 19;
             if !relics.is_empty() {
                 canvas.draw_text(rx, cur_y, if lang == Lang::En { "── UNIQUE RELICS ──────────────────────────" } else { "── УНИКАЛЬНЫЕ РЕЛИКВИИ ────────────────────" }, Color::Yellow);
                 cur_y += 1;
@@ -133,7 +133,6 @@ pub fn draw_right_panel(
                     canvas.draw_text_clipped(rx, cur_y, text_w, &r_line, Color::Cyan);
                     cur_y += 1;
                 }
-                cur_y += 1;
             }
 
             if cur_y < map_h - 3 {
@@ -221,14 +220,14 @@ pub fn draw_right_panel(
                         format!("1. Ruins on barren planet: {}", galaxy.systems[t[0]].name),
                         format!("2. Cyborg Archive: {}", galaxy.systems[t[1]].name),
                         format!("3. Black Market (Reptilians): {}", galaxy.systems[t[2]].name),
-                        format!("4. Capsule (Psionics): {}", galaxy.systems[t[3]].name),
+                        format!("4. Capsule (Psionics, Science): {}", galaxy.systems[t[3]].name),
                         format!("5. Interceptor (Insectoids): {}", galaxy.systems[t[4]].name),
                     ],
                     (false, false) => [
                         format!("1. Руины на мертвой планете: {}", galaxy.systems[t[0]].name),
                         format!("2. Архив Киборгов: {}", galaxy.systems[t[1]].name),
                         format!("3. Черный рынок (Рептилоиды): {}", galaxy.systems[t[2]].name),
-                        format!("4. Капсула (Псионики): {}", galaxy.systems[t[3]].name),
+                        format!("4. Капсула (Псионики, Наука): {}", galaxy.systems[t[3]].name),
                         format!("5. Перехватчик (Инсектоиды): {}", galaxy.systems[t[4]].name),
                     ],
                 };

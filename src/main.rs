@@ -347,8 +347,12 @@ ScreenMode::GameOver => {
                                 match load_game_slot(slot, is_en) {
                                     Ok((g, p, t, saved_loc)) => {
                                         opts.scenario = p.main_quest.scenario;
+                                        if p.hero.level > opts.max_level {
+                                            opts.max_level = p.hero.level.clamp(10, 30);
+                                        }
                                         galaxy = g;
                                         player = p;
+                                        player.hero.max_level = opts.max_level;
                                         turn = t;
                                         mode = match saved_loc {
                                             SavedLocation::City { planet_idx, px, py } => {
@@ -417,10 +421,12 @@ ScreenMode::GameOver => {
                             KeyCode::Char('4') => { opts.lang = opts.lang.toggle(); sound::beep(opts.sound_enabled); }
                             KeyCode::Char('5') | KeyCode::Right => {
                                 opts.max_level = if opts.max_level >= 30 { 10 } else { opts.max_level + 1 };
+                                player.hero.max_level = opts.max_level;
                                 sound::beep(opts.sound_enabled);
                             }
                             KeyCode::Left => {
                                 opts.max_level = if opts.max_level <= 10 { 30 } else { opts.max_level - 1 };
+                                player.hero.max_level = opts.max_level;
                                 sound::beep(opts.sound_enabled);
                             }
                             KeyCode::Char('6') | KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Char('й') | KeyCode::Char('Й') => {
@@ -440,6 +446,7 @@ ScreenMode::GameOver => {
                             let is_hz = opts.scenario == StoryScenario::EventHorizon;
                             galaxy = Galaxy::generate_full(new_seed(), is_hz, opts.lang == Lang::En);
                             player = PlayerState::new_full(0, &galaxy, opts.scenario, opts.lang == Lang::En);
+                            player.hero.max_level = opts.max_level;
                             mode = ScreenMode::System;
                             turn = 1;
                             menu_open = false;

@@ -253,7 +253,7 @@ SurfaceObjectKind::RareOre => {
                             } else {
                                 player.ship.credits += 150;
                                 log.push("РУИНЫ: Найдены древние артефакты (+150 кр.).".to_string());
-                        player.add_xp(45, 30, self.planet_name.is_ascii(), log);
+                        player.add_xp(45, player.hero.max_level, self.planet_name.is_ascii(), log);
                             }
                         }
                         SurfaceObjectKind::SurveyPoint => {
