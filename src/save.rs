@@ -13,11 +13,68 @@ use crate::world::{Galaxy, Race};
 
 pub const SAVE_FILE: &str = "stargrep_save.txt";
 
-pub fn save_exists() -> bool {
-    Path::new(SAVE_FILE).exists()
+pub fn slot_file(slot: usize) -> &'static str {
+    match slot {
+        1 => "stargrep_save_1.txt",
+        2 => "stargrep_save_2.txt",
+        _ => "stargrep_save_3.txt",
+    }
 }
 
-pub fn save_game(galaxy: &Galaxy, player: &PlayerState, turn: u32) -> Result<(), String> {
+pub fn resolve_slot_path(slot: usize) -> Option<String> {
+    let primary = slot_file(slot);
+    if Path::new(primary).exists() {
+        return Some(primary.to_string());
+    }
+    if slot == 1 && Path::new(SAVE_FILE).exists() {
+        return Some(SAVE_FILE.to_string());
+    }
+    None
+}
+
+pub fn save_exists() -> bool {
+    (1..=3).any(|s| resolve_slot_path(s).is_some())
+}
+
+pub fn slot_summary(slot: usize, is_en: bool) -> (bool, String) {
+    let Some(path) = resolve_slot_path(slot) else {
+        return (false, if is_en { "— Empty slot —".to_string() } else { "— Пустой слот —".to_string() });
+    };
+    let Ok(content) = fs::read_to_string(&path) else {
+        return (false, if is_en { "— Corrupted file —".to_string() } else { "— Файл повреждён —".to_string() });
+    };
+    let mut is_hz = false;
+    let mut turn: u32 = 1;
+    let mut credits: i32 = 0;
+    let mut level: i32 = 1;
+    for line in content.lines() {
+        if let Some(v) = line.strip_prefix("SCENARIO=") {
+            is_hz = v.trim() == "1";
+        } else if let Some(v) = line.strip_prefix("TURN=") {
+            turn = v.trim().parse().unwrap_or(1);
+        } else if let Some(v) = line.strip_prefix("SHIP=") {
+            let p: Vec<i32> = v.split(',').filter_map(|s| s.parse().ok()).collect();
+            if p.len() >= 10 {
+                credits = p[9];
+            }
+        } else if let Some(v) = line.strip_prefix("HERO=") {
+            let p: Vec<i32> = v.split_whitespace().filter_map(|s| s.parse().ok()).collect();
+            if p.len() >= 8 {
+                level = p[7].clamp(1, 10);
+            }
+        }
+    }
+    let label = if is_en {
+        let story = if is_hz { "Horizon" } else { "Echo" };
+        format!("{} | Lv.{} | Turn {} | {} cr.", story, level, turn, credits)
+    } else {
+        let story = if is_hz { "Горизонт" } else { "Эхо" };
+        format!("{} | Ур.{} | Ход {} | {} кр.", story, level, turn, credits)
+    };
+    (true, label)
+}
+
+pub fn save_game_slot(slot: usize, galaxy: &Galaxy, player: &PlayerState, turn: u32) -> Result<(), String> {
     let mut lines = Vec::new();
     lines.push(format!("SEED={}", galaxy.seed));
     lines.push(format!("TURN={}", turn));
@@ -120,15 +177,19 @@ lines.push(format!(
             c.reward
         ));
     }
+    if !player.hero.installed_augs.is_empty() {
+        lines.push(format!("AUGS={}", player.hero.installed_augs.join(",")));
+    }
     for n in &player.notes {
         lines.push(format!("NOTE={}", n.replace('\n', " ")));
     }
 
-    fs::write(SAVE_FILE, lines.join("\n")).map_err(|e| format!("Ошибка записи: {}", e))
+    fs::write(slot_file(slot), lines.join("\n")).map_err(|e| format!("Ошибка записи: {}", e))
 }
 
-pub fn load_game() -> Result<(Galaxy, PlayerState, u32), String> {
-    let content = fs::read_to_string(SAVE_FILE).map_err(|_| "Файл сохранения не найден.".to_string())?;
+pub fn load_game_slot(slot: usize, is_en: bool) -> Result<(Galaxy, PlayerState, u32), String> {
+    let path = resolve_slot_path(slot).ok_or_else(|| if is_en { "Slot is empty.".to_string() } else { "Слот сохранения пуст.".to_string() })?;
+    let content = fs::read_to_string(&path).map_err(|_| if is_en { "Save file not found.".to_string() } else { "Файл сохранения не найден.".to_string() })?;
     let mut seed: u64 = 42_007;
     let mut is_horizon = false;
     for line in content.lines() {
@@ -139,9 +200,9 @@ pub fn load_game() -> Result<(Galaxy, PlayerState, u32), String> {
         }
     }
     let scenario = if is_horizon { StoryScenario::EventHorizon } else { StoryScenario::EchoProtocol };
-    let galaxy = Galaxy::generate_with_scenario(seed, is_horizon);
+    let galaxy = Galaxy::generate_full(seed, is_horizon, is_en);
     let mut turn: u32 = 1;
-    let mut player = PlayerState::new_with_scenario(0, &galaxy, scenario);
+    let mut player = PlayerState::new_full(0, &galaxy, scenario, is_en);
     player.contracts.clear();
     player.notes.clear();
 
@@ -257,6 +318,8 @@ if p.len() >= 10 {
                     player.sys_ai = p[3] as u8;
                 }
             }
+        } else if let Some(v) = line.strip_prefix("AUGS=") {
+            player.hero.installed_augs = v.split(',').filter(|s| !s.is_empty()).map(|s| s.to_string()).collect();
         } else if let Some(v) = line.strip_prefix("NOTE=") {
             player.notes.push(v.to_string());
         }
@@ -266,9 +329,28 @@ if p.len() >= 10 {
 }
 
 /// Отрисовка заставки (если is_start_screen) и центрального черного окна меню (1..4)
+pub fn draw_space_backdrop(canvas: &mut Canvas, cols: usize, rows: usize) {
+    let pw = cols as i32;
+    let ph = (rows * 2) as i32;
+    for i in 0..70 {
+        let sx = ((i * 73 + 19) % (pw.max(10) - 4)) + 2;
+        let sy = ((i * 41 + 11) % (ph.max(10) - 4)) + 2;
+        let col = if i % 5 == 0 { Color::Cyan } else if i % 3 == 0 { Color::White } else { Color::DarkGrey };
+        canvas.set_pixel(sx, sy, col);
+    }
+    canvas.fill_circle(pw / 4, ph / 3, 9, Color::DarkBlue);
+    canvas.fill_circle(pw / 4 - 2, ph / 3 - 2, 6, Color::Blue);
+    canvas.draw_sprite((pw * 3) / 4, ph / 3, &[".W.", "CWC", "R.R"], &[('W', Color::White), ('C', Color::Cyan), ('R', Color::Red)]);
+
+    let logo_x = cols.saturating_sub(42) / 2;
+    canvas.draw_text(logo_x, 3, "╔═╗╔╦╗╔═╗╦═╗╔═╗╦═╗╔═╗╔═╗", Color::Cyan);
+    canvas.draw_text(logo_x, 4, "╚═╗ ║ ╠═╣╠╦╝║ ╦╠╦╝║╣ ╠═╝", Color::White);
+    canvas.draw_text(logo_x, 5, "╚═╝ ╩ ╩ ╩╩╚═╚═╝╩╚═╚═╝╩  ", Color::DarkCyan);
+}
+
 pub fn draw_main_menu(canvas: &mut Canvas, cols: usize, rows: usize, is_start_screen: bool, lang: Lang, status_msg: &str) {
     let is_en = lang == Lang::En;
-    if is_start_screen {
+    if false {
         // Космическая заставка на весь экран
         let pw = cols as i32;
         let ph = (rows * 2) as i32;
@@ -331,6 +413,45 @@ pub fn draw_main_menu(canvas: &mut Canvas, cols: usize, rows: usize, is_start_sc
         canvas.draw_text_clipped(bx + 2, by + 14, box_w - 4, status_msg, Color::Yellow);
     }
 }
+pub fn draw_slot_menu(canvas: &mut Canvas, cols: usize, rows: usize, is_saving: bool, lang: Lang, status_msg: &str) {
+    let is_en = lang == Lang::En;
+    let box_w = 56.min(cols.saturating_sub(4));
+    let box_h = 14;
+    let bx = cols.saturating_sub(box_w) / 2;
+    let by = rows.saturating_sub(box_h) / 2;
+
+    for y in by..(by + box_h) {
+        for x in bx..(bx + box_w) {
+            canvas.set_pixel(x as i32, (y * 2) as i32, Color::Black);
+            canvas.set_pixel(x as i32, (y * 2 + 1) as i32, Color::Black);
+            canvas.draw_text(x, y, " ", Color::White);
+        }
+    }
+
+    let title = match (is_saving, is_en) {
+        (true, true) => "SAVE GAME — SELECT SLOT",
+        (false, true) => "LOAD GAME — SELECT SLOT",
+        (true, false) => "СОХРАНЕНИЕ — ВЫБЕРИТЕ СЛОТ",
+        (false, false) => "ЗАГРУЗКА — ВЫБЕРИТЕ СЛОТ",
+    };
+    canvas.draw_box(bx, by, box_w, box_h, title, if is_saving { Color::Green } else { Color::Cyan });
+
+    for slot in 1..=3 {
+        let (occupied, desc) = slot_summary(slot, is_en);
+        let row_y = by + 2 + slot * 2;
+        let line = format!("[{}] {}", slot, desc);
+        let col = if occupied { Color::White } else { Color::DarkGrey };
+        canvas.draw_text_clipped(bx + 3, row_y, box_w - 6, &line, col);
+    }
+
+    let hint = if is_en { "[1-3] Select slot | [Esc / Q] Back" } else { "[1-3] Выбрать слот | [Esc / Q] Назад" };
+    canvas.draw_text_clipped(bx + 3, by + 10, box_w - 6, hint, Color::Yellow);
+
+    if !status_msg.is_empty() {
+        canvas.draw_text_clipped(bx + 3, by + 12, box_w - 6, status_msg, Color::Red);
+    }
+}
+
 pub fn draw_ending_choice(canvas: &mut Canvas, map_w: usize, map_h: usize, is_horizon: bool, is_en: bool) {
     if is_en && is_horizon {
         canvas.draw_box(0, 0, map_w, map_h, "HORIZON-0 STABILIZER TERMINAL — FINALE", Color::Magenta);
@@ -398,10 +519,10 @@ pub fn apply_ending_choice(choice: u8, player: &mut PlayerState, log: &mut Vec<S
             }
             2 => {
                 player.main_quest.completed = true;
-                player.hero.strength += 3;
-                player.hero.endurance += 3;
-                player.hero.reaction += 3;
-                player.hero.psi += 3;
+                player.hero.strength = (player.hero.strength + 3).min(15);
+                player.hero.endurance = (player.hero.endurance + 3).min(15);
+                player.hero.reaction = (player.hero.reaction + 3).min(15);
+                player.hero.psi = (player.hero.psi + 3).min(15);
                 player.ship.max_hull += 30;
                 player.ship.hull = player.ship.max_hull;
                 player.ship.max_fuel += 30;
@@ -435,10 +556,10 @@ pub fn apply_ending_choice(choice: u8, player: &mut PlayerState, log: &mut Vec<S
         2 => {
             player.main_quest.completed = true;
             player.ship.credits += 500;
-            player.hero.strength += 2;
-            player.hero.endurance += 2;
-            player.hero.reaction += 2;
-            player.hero.psi += 2;
+            player.hero.strength = (player.hero.strength + 2).min(15);
+            player.hero.endurance = (player.hero.endurance + 2).min(15);
+            player.hero.reaction = (player.hero.reaction + 2).min(15);
+            player.hero.psi = (player.hero.psi + 2).min(15);
             player.notes.push("ФИНАЛ: Код Древнего ИИ подчинен вашей воле.".to_string());
             log.push("ПОБЕДА! Управление перехвачено (+2 ко всем статам, +500 кр.). Свободный полет!".to_string());
             true

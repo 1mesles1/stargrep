@@ -189,7 +189,7 @@ BuildingKind::Bank => {
                     list.push((if lang == Lang::En { "DENIED: Psi-crystals detected in body!" } else { "ОТКАЗ: В организме обнаружены пси-кристаллы!" }.to_string(), 0, ShopAction::MedRemove));
                 } else {
                     list.push((if lang == Lang::En { "Install neuro-booster (+2 Reaction) [Implant]" } else { "Вживить нейро-ускоритель (+2 Реакция) [Имплант]" }.to_string(), 120, ShopAction::MedImplantReact));
-                    list.push((if lang == Lang::En { "Install titanium frame (+2 Strength) [Implant]" } else { "Вживить титановый каркас (+2 Сила) [Imплант]" }.to_string(), 120, ShopAction::MedImplantStr));
+                    list.push((if lang == Lang::En { "Install titanium frame (+2 Strength) [Implant]" } else { "Вживить титановый каркас (+2 Сила) [Имплант]" }.to_string(), 120, ShopAction::MedImplantStr));
                     list.push((if lang == Lang::En { "Remove all implants (clear slots)" } else { "Извлечь все импланты (очистить слоты)" }.to_string(), 50, ShopAction::MedRemove));
                 }
                 list
@@ -329,15 +329,23 @@ if matches!(code, KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Char('й') 
                 return BuildingActionResult::LaunchToOrbit;
             }
             ShopAction::UpgradeHull => {
-                player.ship.credits -= cost;
-                player.ship.max_hull += 20;
-                player.ship.hull += 20;
-                log.push("Установлены бронеплиты (+20 макс. корпуса).".to_string());
+                if player.ship.max_hull >= 200 {
+                    log.push("Корпус корабля уже усилен до максимума (200 HP)!".to_string());
+                } else {
+                    player.ship.credits -= cost;
+                    player.ship.max_hull = (player.ship.max_hull + 20).min(200);
+                    player.ship.hull = (player.ship.hull + 20).min(player.ship.max_hull);
+                    log.push(format!("Установлены бронеплиты (+20 HP). Макс. корпус: {} HP.", player.ship.max_hull));
+                }
             }
             ShopAction::UpgradeFuelTank => {
-                player.ship.credits -= cost;
-                player.ship.max_fuel += 25;
-                log.push("Установлен дополнительный топливный бак (+25 ед.).".to_string());
+                if player.ship.max_fuel >= 200 {
+                    log.push("Топливный бак уже расширен до максимума (200 ед.)!".to_string());
+                } else {
+                    player.ship.credits -= cost;
+                    player.ship.max_fuel = (player.ship.max_fuel + 25).min(200);
+                    log.push(format!("Установлен дополнительный бак (+25 ед.). Макс. топливо: {} ед.", player.ship.max_fuel));
+                }
             }
             ShopAction::UpgradeCargo => {
                 if player.ship.cargo_max >= 50 {
@@ -509,36 +517,73 @@ ShopAction::BankPayDebt(amount) => {
                 }
             }
             ShopAction::MedImplantReact => {
-                player.ship.credits -= cost;
-                player.hero.aug_mode = AugMode::Implants;
-                player.hero.reaction += 2;
-                log.push("Установлен нейро-ускоритель (+2 Реакция).".to_string());
+                if player.hero.installed_augs.len() >= 3 {
+                    log.push("Все 3 слота модификаций заняты! Сначала очистите слоты.".to_string());
+                } else if player.hero.reaction >= 15 {
+                    log.push("Реакция уже достигла предела (15)!".to_string());
+                } else {
+                    player.ship.credits -= cost;
+                    player.hero.aug_mode = AugMode::Implants;
+                    player.hero.installed_augs.push("REA".to_string());
+                    player.hero.reaction = (player.hero.reaction + 2).min(15);
+                    log.push(format!("Установлен нейро-ускоритель (+2 Реакция). Слоты: {}/3.", player.hero.installed_augs.len()));
+                }
             }
             ShopAction::MedImplantStr => {
-                player.ship.credits -= cost;
-                player.hero.aug_mode = AugMode::Implants;
-                player.hero.strength += 2;
-                log.push("Установлен титановый каркас (+2 Сила).".to_string());
+                if player.hero.installed_augs.len() >= 3 {
+                    log.push("Все 3 слота модификаций заняты! Сначала очистите слоты.".to_string());
+                } else if player.hero.strength >= 15 {
+                    log.push("Сила уже достигла предела (15)!".to_string());
+                } else {
+                    player.ship.credits -= cost;
+                    player.hero.aug_mode = AugMode::Implants;
+                    player.hero.installed_augs.push("STR".to_string());
+                    player.hero.strength = (player.hero.strength + 2).min(15);
+                    log.push(format!("Установлен титановый каркас (+2 Сила). Слоты: {}/3.", player.hero.installed_augs.len()));
+                }
             }
             ShopAction::MedRemove | ShopAction::PsiRemove => {
                 if player.hero.aug_mode != AugMode::None {
                     if !self.is_own_colony { player.ship.credits -= cost; }
+                    for tag in &player.hero.installed_augs {
+                        match tag.as_str() {
+                            "REA" => player.hero.reaction = (player.hero.reaction - 2).max(1),
+                            "STR" => player.hero.strength = (player.hero.strength - 2).max(1),
+                            "PSI" => player.hero.psi = (player.hero.psi - 2).max(1),
+                            "END" => player.hero.endurance = (player.hero.endurance - 2).max(1),
+                            _ => {}
+                        }
+                    }
                     player.hero.aug_mode = AugMode::None;
                     player.hero.installed_augs.clear();
-                    log.push("Слоты модификаций тела очищены.".to_string());
+                    log.push("Слоты модификаций тела очищены, бонусы сброшены.".to_string());
                 }
             }
             ShopAction::PsiVoid => {
-                player.ship.credits -= cost;
-                player.hero.aug_mode = AugMode::PsiCrystals;
-                player.hero.psi += 2;
-                log.push("Вживлен Кристалл Пустоты (+2 Пси).".to_string());
+                if player.hero.installed_augs.len() >= 3 {
+                    log.push("Все 3 слота модификаций заняты! Сначала очистите слоты.".to_string());
+                } else if player.hero.psi >= 15 {
+                    log.push("Пси уже достигло предела (15)!".to_string());
+                } else {
+                    player.ship.credits -= cost;
+                    player.hero.aug_mode = AugMode::PsiCrystals;
+                    player.hero.installed_augs.push("PSI".to_string());
+                    player.hero.psi = (player.hero.psi + 2).min(15);
+                    log.push(format!("Вживлен Кристалл Пустоты (+2 Пси). Слоты: {}/3.", player.hero.installed_augs.len()));
+                }
             }
             ShopAction::PsiFlow => {
-                player.ship.credits -= cost;
-                player.hero.aug_mode = AugMode::PsiCrystals;
-                player.hero.endurance += 2;
-                log.push("Вживлен Кристалл Потока (+2 Выносливость).".to_string());
+                if player.hero.installed_augs.len() >= 3 {
+                    log.push("Все 3 слота модификаций заняты! Сначала очистите слоты.".to_string());
+                } else if player.hero.endurance >= 15 {
+                    log.push("Выносливость уже достигла предела (15)!".to_string());
+                } else {
+                    player.ship.credits -= cost;
+                    player.hero.aug_mode = AugMode::PsiCrystals;
+                    player.hero.installed_augs.push("END".to_string());
+                    player.hero.endurance = (player.hero.endurance + 2).min(15);
+                    log.push(format!("Вживлен Кристалл Потока (+2 Выносливость). Слоты: {}/3.", player.hero.installed_augs.len()));
+                }
             }
             ShopAction::HotelRest => {
                 player.ship.credits -= cost;
@@ -593,9 +638,16 @@ ShopAction::BankPayDebt(amount) => {
                 }
             }
             ShopAction::BlackMarketStim => {
-                player.ship.credits -= cost;
-                player.hero.reaction += 1;
-                log.push("Введен нелегальный стимулятор (+1 Реакция).".to_string());
+                if player.hero.stim_uses >= 2 {
+                    log.push("Организм выработал иммунитет к стимуляторам (макс. 2 за игру)!".to_string());
+                } else if player.hero.reaction >= 15 {
+                    log.push("Реакция уже достигла предела (15)!".to_string());
+                } else {
+                    player.ship.credits -= cost;
+                    player.hero.stim_uses += 1;
+                    player.hero.reaction = (player.hero.reaction + 1).min(15);
+                    log.push(format!("Введен нелегальный стимулятор (+1 Реакция, {}/2).", player.hero.stim_uses));
+                }
             }
             ShopAction::BlackMarketQuestKey => {
                 player.main_quest.keys_collected[2] = true;

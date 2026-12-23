@@ -1,6 +1,6 @@
 # Maintainer: measles <1mesles1@https://github.com/1mesles1>
 pkgname=stargrep
-pkgver=0.3.0
+pkgver=0.3.5
 pkgrel=1
 pkgdesc="Turn-based open-world space RPG for pure Linux TTY with subpixel graphics"
 arch=('x86_64')

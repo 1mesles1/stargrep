@@ -40,6 +40,10 @@ pub struct HeroStats {
     pub psi: i32,
     pub aug_mode: AugMode,
     pub installed_augs: Vec<String>,
+    pub level: u8,
+    pub xp: u32,
+    pub stat_points: u8,
+    pub stim_uses: u8,
 }
 
 pub struct ShipState {
@@ -118,6 +122,45 @@ pub struct PlayerState {
 }
 
 impl PlayerState {
+    pub fn add_xp(&mut self, amount: u32, is_en: bool, log: &mut Vec<String>) {
+        if self.hero.level >= 10 {
+            return;
+        }
+        self.hero.xp += amount;
+        while self.hero.xp >= 300 && self.hero.level < 10 {
+            self.hero.xp -= 300;
+            self.hero.level += 1;
+            self.hero.stat_points += 1;
+            self.hero.max_health += 10;
+            self.hero.health = self.hero.max_health;
+            let msg = if is_en {
+                format!("LEVEL UP! Pilot reached level {}/10 (+10 max HP, +1 stat point! Press [U] to spend).", self.hero.level)
+            } else {
+                format!("НОВЫЙ УРОВЕНЬ! Пилот достиг {}/10 ур. (+10 макс. HP, +1 очко статов! Нажмите [U]).", self.hero.level)
+            };
+            log.push(msg);
+        }
+    }
+
+    pub fn spend_stat_point(&mut self, stat_idx: u8) -> bool {
+        if self.hero.stat_points == 0 {
+            return false;
+        }
+        let target = match stat_idx {
+            0 => &mut self.hero.strength,
+            1 => &mut self.hero.endurance,
+            2 => &mut self.hero.reaction,
+            3 => &mut self.hero.psi,
+            _ => return false,
+        };
+        if *target >= 15 {
+            return false;
+        }
+        *target += 1;
+        self.hero.stat_points -= 1;
+        true
+    }
+
     pub fn new_with_scenario(start_system: usize, galaxy: &Galaxy, scenario: StoryScenario) -> Self {
         Self::new_full(start_system, galaxy, scenario, false)
     }
@@ -163,6 +206,10 @@ impl PlayerState {
                 psi: 4,
                 aug_mode: AugMode::None,
                 installed_augs: Vec::new(),
+                level: 1,
+                xp: 0,
+                stat_points: 0,
+                stim_uses: 0,
             },
             ship: ShipState {
                 system_id: start_system,

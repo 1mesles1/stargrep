@@ -27,7 +27,7 @@ use combat::{CombatOutcome, CombatState};
 use player::{PlayerState, RightTab};
 use render_views::{draw_city_view, draw_galaxy_view, draw_system_view, find_nearest_system, galaxy_star_pos, planet_screen_pos, system_matches_query};
 use options::{draw_options_menu, draw_story_intro, trigger_hyperspace_event, GameOptions, Lang, StoryScenario};
-use save::{apply_ending_choice, draw_ending_choice, draw_main_menu, load_game, save_game};
+use save::{apply_ending_choice, draw_ending_choice, draw_main_menu, draw_slot_menu, draw_space_backdrop, load_game_slot, save_game_slot};
 use ui::{draw_bottom_panel, draw_right_panel, BOTTOM_PANEL_H, RIGHT_PANEL_W};
 use world::{BuildingKind, CityPlan, Galaxy};
 use contracts::ContractKind;
@@ -79,7 +79,9 @@ fn main() -> std::io::Result<()> {
     let mut player = PlayerState::new(0, &galaxy);
     let mut mode = ScreenMode::System;
     let mut menu_open = true;
+    let mut levelup_open = false;
     let mut options_open = false;
+    let mut slot_menu_mode: Option<bool> = None;
     let mut intro_open = false;
     let mut intro_open = false;
     let mut is_start_screen = true;
@@ -119,8 +121,14 @@ fn main() -> std::io::Result<()> {
         let map_pix_h = (map_h * 2) as i32;
 
         if is_start_screen {
-            draw_main_menu(&mut canvas, cols, rows, true, opts.lang, &menu_status);
-            if options_open { draw_options_menu(&mut canvas, cols, rows, opts, is_start_screen); }
+            draw_space_backdrop(&mut canvas, cols, rows);
+            if options_open {
+                draw_options_menu(&mut canvas, cols, rows, opts, is_start_screen);
+            } else if let Some(is_saving) = slot_menu_mode {
+                draw_slot_menu(&mut canvas, cols, rows, is_saving, opts.lang, &menu_status);
+            } else {
+                draw_main_menu(&mut canvas, cols, rows, true, opts.lang, &menu_status);
+            }
         } else {
             let sys = &galaxy.systems[player.ship.system_id];
             let hint = match &mut mode {
@@ -179,8 +187,47 @@ ScreenMode::GameOver => {
             if intro_open {
                 draw_story_intro(&mut canvas, cols, rows, player.main_quest.scenario, opts.lang);
             } else if menu_open {
-                draw_main_menu(&mut canvas, cols, rows, false, opts.lang, &menu_status);
-                if options_open { draw_options_menu(&mut canvas, cols, rows, opts, is_start_screen); }
+                if options_open {
+                    draw_options_menu(&mut canvas, cols, rows, opts, is_start_screen);
+                } else if let Some(is_saving) = slot_menu_mode {
+                    draw_slot_menu(&mut canvas, cols, rows, is_saving, opts.lang, &menu_status);
+                } else {
+                    draw_main_menu(&mut canvas, cols, rows, false, opts.lang, &menu_status);
+                }
+            } else if levelup_open {
+                let is_en = opts.lang == Lang::En;
+                let bw = 54.min(cols.saturating_sub(4));
+                let bh = 15.min(rows.saturating_sub(4));
+                let bx = (cols.saturating_sub(bw)) / 2;
+                let by = (rows.saturating_sub(bh)) / 2;
+                let title = if is_en { "PILOT UPGRADE — SPEND STAT POINTS" } else { "ПОВЫШЕНИЕ УРОВНЯ — ХАРАКТЕРИСТИКИ" };
+                canvas.draw_box(bx, by, bw, bh, title, Color::Yellow);
+                let sub = if is_en {
+                    format!("Level: {}/10 | XP: {}/300 | Free points: {} (Cap: 15)", player.hero.level, player.hero.xp, player.hero.stat_points)
+                } else {
+                    format!("Уровень: {}/10 | XP: {}/300 | Свободно очков: {} (Макс: 15)", player.hero.level, player.hero.xp, player.hero.stat_points)
+                };
+                canvas.draw_text_clipped(bx + 2, by + 2, bw - 4, &sub, Color::Cyan);
+                let lines = if is_en {
+                    [
+                        format!("[1] Strength (STR):   {}/15  (Melee/Gun bonus)", player.hero.strength),
+                        format!("[2] Endurance (END):  {}/15  (Damage resistance)", player.hero.endurance),
+                        format!("[3] Reaction (REA):   {}/15  (Aim, Dodge, Ship/Rover)", player.hero.reaction),
+                        format!("[4] Psionics (PSI):   {}/15  (Psi-pulse damage)", player.hero.psi),
+                    ]
+                } else {
+                    [
+                        format!("[1] Сила (STR):         {}/15  (Урон в личном бою)", player.hero.strength),
+                        format!("[2] Выносливость (END): {}/15  (Снижение урона)", player.hero.endurance),
+                        format!("[3] Реакция (REA):      {}/15  (Меткость, побег, урон)", player.hero.reaction),
+                        format!("[4] Псионика (PSI):     {}/15  (Урон пси-импульса)", player.hero.psi),
+                    ]
+                };
+                for (idx, l) in lines.iter().enumerate() {
+                    canvas.draw_text_clipped(bx + 3, by + 4 + idx * 2, bw - 6, l, Color::White);
+                }
+                let foot = if is_en { "[1-4] Upgrade stat | [U / Esc / Q] Close" } else { "[1-4] Повысить навык | [U / Esc / Q] Закрыть" };
+                canvas.draw_text_clipped(bx + 2, by + bh - 2, bw - 4, foot, Color::Yellow);
             }
         }
         canvas.render(&mut stdout)?;
@@ -196,6 +243,44 @@ ScreenMode::GameOver => {
                     }
                     continue;
                 }
+                if levelup_open {
+                    let is_en = opts.lang == Lang::En;
+                    match key.code {
+                        KeyCode::Char('1') | KeyCode::Char('2') | KeyCode::Char('3') | KeyCode::Char('4') => {
+                            let idx = match key.code {
+                                KeyCode::Char('1') => 0,
+                                KeyCode::Char('2') => 1,
+                                KeyCode::Char('3') => 2,
+                                _ => 3,
+                            };
+                            if player.spend_stat_point(idx) {
+                                sound::beep(opts.sound_enabled);
+                                log_messages.push(if is_en {
+                                    "Stat upgraded! (+1)".to_string()
+                                } else {
+                                    "Характеристика повышена! (+1)".to_string()
+                                });
+                            } else {
+                                log_messages.push(if is_en {
+                                    "No stat points available or stat is already at 15!".to_string()
+                                } else {
+                                    "Нет свободных очков или характеристика уже 15!".to_string()
+                                });
+                            }
+                        }
+                        KeyCode::Char('u') | KeyCode::Char('U') | KeyCode::Char('г') | KeyCode::Char('Г') | KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('Q') => {
+                            levelup_open = false;
+                        }
+                        _ => {}
+                    }
+                    continue;
+                }
+
+                if matches!(key.code, KeyCode::Char('u') | KeyCode::Char('U') | KeyCode::Char('г') | KeyCode::Char('Г')) && !menu_open && !intro_open {
+                    levelup_open = true;
+                    continue;
+                }
+
                 if matches!(mode, ScreenMode::GameOver) {
                     if matches!(key.code, KeyCode::Enter | KeyCode::Char(' ') | KeyCode::Esc) {
                         mode = ScreenMode::System;
@@ -206,6 +291,61 @@ ScreenMode::GameOver => {
                     continue;
                 }
                 if menu_open {
+                    if let Some(is_saving) = slot_menu_mode {
+                        let slot_pick = match key.code {
+                            KeyCode::Char('1') => Some(1),
+                            KeyCode::Char('2') => Some(2),
+                            KeyCode::Char('3') => Some(3),
+                            _ => None,
+                        };
+                        if let Some(slot) = slot_pick {
+                            let is_en = opts.lang == Lang::En;
+                            if is_saving {
+                                match save_game_slot(slot, &galaxy, &player, turn) {
+                                    Ok(()) => {
+                                        slot_menu_mode = None;
+                                        menu_status = if is_en {
+                                            format!("Saved to Slot {}!", slot)
+                                        } else {
+                                            format!("Сохранено в Слот {}!", slot)
+                                        };
+                                        log_messages.push(if is_en {
+                                            format!("Progress saved to Slot {} (stargrep_save_{}.txt).", slot, slot)
+                                        } else {
+                                            format!("Прогресс сохранён в Слот {} (stargrep_save_{}.txt).", slot, slot)
+                                        });
+                                        sound::beep(opts.sound_enabled);
+                                    }
+                                    Err(e) => menu_status = e,
+                                }
+                            } else {
+                                match load_game_slot(slot, is_en) {
+                                    Ok((g, p, t)) => {
+                                        opts.scenario = p.main_quest.scenario;
+                                        galaxy = g;
+                                        player = p;
+                                        turn = t;
+                                        mode = ScreenMode::System;
+                                        slot_menu_mode = None;
+                                        menu_open = false;
+                                        is_start_screen = false;
+                                        menu_status.clear();
+                                        log_messages.push(if is_en {
+                                            format!("Loaded Slot {} (seed: {}, turn: {}).", slot, galaxy.seed, turn)
+                                        } else {
+                                            format!("Загружен Слот {} (зерно: {}, ход: {}).", slot, galaxy.seed, turn)
+                                        });
+                                        sound::beep(opts.sound_enabled);
+                                    }
+                                    Err(e) => menu_status = e,
+                                }
+                            }
+                        } else if matches!(key.code, KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Char('й') | KeyCode::Char('Й')) {
+                            slot_menu_mode = None;
+                            menu_status.clear();
+                        }
+                        continue;
+                    }
                     if options_open {
                         match key.code {
                             KeyCode::Char('1') => {
@@ -249,27 +389,14 @@ ScreenMode::GameOver => {
                                 if opts.lang == Lang::En { "Emergency protocol: hull damaged (32%), memory wiped.".to_string() } else { "Аварийный протокол: корпус поврежден (32%), память стерта.".to_string() },
                             ];
                         }
-                        KeyCode::Char('2') => match load_game() {
-                            Ok((g, p, t)) => {
-                                opts.scenario = p.main_quest.scenario;
-                                galaxy = g;
-                                player = p;
-                                turn = t;
-                                mode = ScreenMode::System;
-                                menu_open = false;
-                                is_start_screen = false;
-                                menu_status.clear();
-                                log_messages.push(format!("Игра загружена (зерно: {}, ход: {}).", galaxy.seed, turn));
-                            }
-                            Err(e) => menu_status = e,
-                        },
-                        KeyCode::Char('3') if !is_start_screen => match save_game(&galaxy, &player, turn) {
-                            Ok(()) => {
-                                menu_status = "Игра успешно сохранена!".to_string();
-                                log_messages.push("Прогресс сохранен в файл stargrep_save.txt.".to_string());
-                            }
-                            Err(e) => menu_status = e,
-                        },
+                        KeyCode::Char('2') => {
+                            slot_menu_mode = Some(false);
+                            menu_status.clear();
+                        }
+                        KeyCode::Char('3') if !is_start_screen => {
+                            slot_menu_mode = Some(true);
+                            menu_status.clear();
+                        }
                         KeyCode::Char('4') => { options_open = true; menu_status.clear(); }
                         KeyCode::Char('5') => break,
                         KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Char('й') | KeyCode::Char('Й') if !is_start_screen => {
@@ -360,6 +487,7 @@ fn handle_mode_input(
                     if let Some(pos) = player.contracts.iter().position(|c| c.kind == ContractKind::LostBeacon && c.system_id == sys.id) {
                         let c = player.contracts.remove(pos);
                         player.ship.credits += c.reward;
+                    player.add_xp(80, opts.lang == Lang::En, log);
                         log.push(format!("МАЯК SOS ПОДОБРАН! Контракт выполнен (+{} кр.)!", c.reward));
                         return;
                     }
@@ -396,6 +524,7 @@ fn handle_mode_input(
                             for ci in delivered.into_iter().rev() {
                                 let c = player.contracts.remove(ci);
                                 player.ship.credits += c.reward;
+                    player.add_xp(80, opts.lang == Lang::En, log);
                                 log.push(format!("ГРУЗ СДАН в Космопорту {}: {} (+{} кр.)!", p.name, c.title, c.reward));
                             }
 
@@ -421,6 +550,7 @@ fn handle_mode_input(
                     if rng.chance(25) {
                         let c = player.contracts.remove(pos);
                         player.ship.credits += c.reward;
+                    player.add_xp(80, opts.lang == Lang::En, log);
                         log.push(format!("ЦЕЛЬ ОБНАРУЖЕНА! Бой за контракт '{}' (+{} кр. при победе)!", c.title, c.reward));
                         let battle = CombatState::new_space(rng.next_u64(), sys.race, player.main_quest.ai_revealed, false, player.main_quest.scenario == StoryScenario::EventHorizon, opts.lang == Lang::En);
                         let prev = std::mem::replace(mode, ScreenMode::System);

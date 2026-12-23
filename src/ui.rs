@@ -98,12 +98,32 @@ pub fn draw_right_panel(
             let hnd_line = if lang == Lang::En { format!("Hands (Dmg {}): {}", player.hero_gear.total_weapon_damage(), player.hero_gear.summary_lang(lang)) } else { format!("Руки (Урон {}): {}", player.hero_gear.total_weapon_damage(), player.hero_gear.summary()) };
             canvas.draw_text_clipped(rx, 14, text_w, &hnd_line, Color::Yellow);
 
-            let aug_str = match player.hero.aug_mode {
-                AugMode::None => if lang == Lang::En { "Mods: None (Implants / Psi)" } else { "Моды: Не выбраны (Импланты / Пси)" },
-                AugMode::Implants => if lang == Lang::En { "Mods: Cyber-Implants (Psi locked)" } else { "Моды: Кибер-импланты (Пси закрыто)" },
-                AugMode::PsiCrystals => if lang == Lang::En { "Mods: Psi-Crystals (Implants locked)" } else { "Моды: Пси-кристаллы (Импланты закрыты)" },
+            let slots = player.hero.installed_augs.len();
+            let aug_str = match (player.hero.aug_mode, lang == Lang::En) {
+                (AugMode::None, true) => format!("Mods: None ({}/3 slots)", slots),
+                (AugMode::None, false) => format!("Моды: Нет ({}/3 слотов)", slots),
+                (AugMode::Implants, true) => format!("Mods: Cyber ({}/3) | Lv:{}/10 XP:{}/300", slots, player.hero.level, player.hero.xp),
+                (AugMode::Implants, false) => format!("Моды: Кибер ({}/3) | Ур:{}/10 XP:{}/300", slots, player.hero.level, player.hero.xp),
+                (AugMode::PsiCrystals, true) => format!("Mods: Psi ({}/3) | Lv:{}/10 XP:{}/300", slots, player.hero.level, player.hero.xp),
+                (AugMode::PsiCrystals, false) => format!("Моды: Пси ({}/3) | Ур:{}/10 XP:{}/300", slots, player.hero.level, player.hero.xp),
             };
-            canvas.draw_text_clipped(rx, 15, text_w, aug_str, Color::Magenta);
+            let full_mod = if player.hero.stat_points > 0 {
+                if lang == Lang::En {
+                    format!("Lv:{}/10 [U: +{} PTS!] | Slots: {}/3", player.hero.level, player.hero.stat_points, slots)
+                } else {
+                    format!("Ур:{}/10 [U: +{} ОЧКО!] | Слоты: {}/3", player.hero.level, player.hero.stat_points, slots)
+                }
+            } else if player.hero.aug_mode == AugMode::None {
+                if lang == Lang::En {
+                    format!("Lv:{}/10 (XP:{}/300) | Slots: {}/3", player.hero.level, player.hero.xp, slots)
+                } else {
+                    format!("Ур:{}/10 (XP:{}/300) | Слоты: {}/3", player.hero.level, player.hero.xp, slots)
+                }
+            } else {
+                aug_str
+            };
+            let mod_col = if player.hero.stat_points > 0 { Color::Yellow } else { Color::Magenta };
+            canvas.draw_text_clipped(rx, 15, text_w, &full_mod, mod_col);
 
             canvas.draw_text(rx, 17, if lang == Lang::En { "── SYSTEM PLANETS ─────────────────────────" } else { "── ПЛАНЕТЫ СИСТЕМЫ ────────────────────────" }, Color::DarkGrey);
             for (idx, p) in sys.planets.iter().enumerate() {
