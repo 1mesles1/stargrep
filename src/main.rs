@@ -27,7 +27,7 @@ use combat::{CombatOutcome, CombatState};
 use player::{PlayerState, RightTab};
 use render_views::{draw_city_view, draw_galaxy_view, draw_system_view, find_nearest_system, galaxy_star_pos, planet_screen_pos, system_matches_query};
 use options::{draw_options_menu, draw_story_intro, trigger_hyperspace_event, GameOptions, Lang, StoryScenario};
-use save::{apply_ending_choice, draw_ending_choice, draw_main_menu, draw_slot_menu, draw_space_backdrop, load_game_slot, save_game_slot};
+use save::{apply_ending_choice, draw_ending_choice, draw_main_menu, draw_slot_menu, draw_space_backdrop, load_game_slot, save_game_slot, SavedLocation};
 use ui::{draw_bottom_panel, draw_right_panel, BOTTOM_PANEL_H, RIGHT_PANEL_W};
 use world::{BuildingKind, CityPlan, Galaxy};
 use contracts::ContractKind;
@@ -301,7 +301,25 @@ ScreenMode::GameOver => {
                         if let Some(slot) = slot_pick {
                             let is_en = opts.lang == Lang::En;
                             if is_saving {
-                                match save_game_slot(slot, &galaxy, &player, turn) {
+                                let cur_loc = match &mode {
+                                    ScreenMode::City { planet_idx, px, py, .. } => SavedLocation::City { planet_idx: *planet_idx, px: *px, py: *py },
+                                    ScreenMode::Surface(surf) => SavedLocation::Surface { planet_idx: surf.planet_idx, rx: surf.rx, ry: surf.ry },
+                                    ScreenMode::Combat { return_to, .. } => match return_to.as_ref() {
+                                        ScreenMode::City { planet_idx, px, py, .. } => SavedLocation::City { planet_idx: *planet_idx, px: *px, py: *py },
+                                        ScreenMode::Surface(surf) => SavedLocation::Surface { planet_idx: surf.planet_idx, rx: surf.rx, ry: surf.ry },
+                                        _ => SavedLocation::Space,
+                                    },
+                                    _ => SavedLocation::Space,
+                                };
+                                if let SavedLocation::City { planet_idx, .. } | SavedLocation::Surface { planet_idx, .. } = cur_loc {
+                                    let sys = &galaxy.systems[player.ship.system_id];
+                                    if let Some(pl) = sys.planets.get(planet_idx) {
+                                        let (ox, oy) = render_views::planet_screen_pos(pl.orbit_radius, pl.angle_deg, map_pix_w / 2, map_pix_h / 2);
+                                        player.ship.x = ox;
+                                        player.ship.y = oy;
+                                    }
+                                }
+                                match save_game_slot(slot, &galaxy, &player, turn, cur_loc) {
                                     Ok(()) => {
                                         slot_menu_mode = None;
                                         menu_status = if is_en {
@@ -320,12 +338,41 @@ ScreenMode::GameOver => {
                                 }
                             } else {
                                 match load_game_slot(slot, is_en) {
-                                    Ok((g, p, t)) => {
+                                    Ok((g, p, t, saved_loc)) => {
                                         opts.scenario = p.main_quest.scenario;
                                         galaxy = g;
                                         player = p;
                                         turn = t;
-                                        mode = ScreenMode::System;
+                                        mode = match saved_loc {
+                                            SavedLocation::City { planet_idx, px, py } => {
+                                                let sys = &galaxy.systems[player.ship.system_id];
+                                                if let Some(pl) = sys.planets.get(planet_idx) {
+                                                    let is_col = player.race_quests.colony == Some((sys.id, planet_idx));
+                                                    let plan = if is_col { pl.generate_colony_plan(map_w, map_h, player.race_quests.colony_trees) } else { pl.generate_city_plan(map_w, map_h) };
+                                                    ScreenMode::City {
+                                                        planet_idx,
+                                                        px: px.clamp(2, map_w.saturating_sub(3)),
+                                                        py: py.clamp(2, map_h.saturating_sub(3)),
+                                                        plan,
+                                                        active_building: None,
+                                                    }
+                                                } else {
+                                                    ScreenMode::System
+                                                }
+                                            }
+                                            SavedLocation::Surface { planet_idx, rx, ry } => {
+                                                let sys = &galaxy.systems[player.ship.system_id];
+                                                if let Some(pl) = sys.planets.get(planet_idx) {
+                                                    let mut surf = SurfacePlan::generate(pl, planet_idx, map_w, map_h, &player);
+                                                    surf.rx = rx.clamp(2, map_w.saturating_sub(3));
+                                                    surf.ry = ry.clamp(2, map_h.saturating_sub(3));
+                                                    ScreenMode::Surface(surf)
+                                                } else {
+                                                    ScreenMode::System
+                                                }
+                                            }
+                                            SavedLocation::Space => ScreenMode::System,
+                                        };
                                         slot_menu_mode = None;
                                         menu_open = false;
                                         is_start_screen = false;

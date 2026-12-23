@@ -1,4 +1,4 @@
-# STARGREP (v0.3.6)
+# STARGREP (v0.3.7)
 
 ### Screenshots
 [<img src="screenshots/01.png" width="400">](screenshots/01.png) [<img src="screenshots/02.png" width="400">](screenshots/02.png)

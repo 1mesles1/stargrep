@@ -11,6 +11,13 @@ use crate::options::{Lang, StoryScenario};
 use crate::player::{AugMode, PlayerState};
 use crate::world::{Galaxy, Race};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SavedLocation {
+    Space,
+    City { planet_idx: usize, px: usize, py: usize },
+    Surface { planet_idx: usize, rx: usize, ry: usize },
+}
+
 pub const SAVE_FILE: &str = "stargrep_save.txt";
 
 pub fn save_dir() -> std::path::PathBuf {
@@ -96,7 +103,7 @@ pub fn slot_summary(slot: usize, is_en: bool) -> (bool, String) {
     (true, label)
 }
 
-pub fn save_game_slot(slot: usize, galaxy: &Galaxy, player: &PlayerState, turn: u32) -> Result<(), String> {
+pub fn save_game_slot(slot: usize, galaxy: &Galaxy, player: &PlayerState, turn: u32, loc: SavedLocation) -> Result<(), String> {
     let mut lines = Vec::new();
     lines.push(format!("SEED={}", galaxy.seed));
     lines.push(format!("TURN={}", turn));
@@ -199,6 +206,11 @@ lines.push(format!(
             c.reward
         ));
     }
+    match loc {
+        SavedLocation::Space => lines.push("LOC=0".to_string()),
+        SavedLocation::City { planet_idx, px, py } => lines.push(format!("LOC=1,{},{},{}", planet_idx, px, py)),
+        SavedLocation::Surface { planet_idx, rx, ry } => lines.push(format!("LOC=2,{},{},{}", planet_idx, rx, ry)),
+    }
     if !player.hero.installed_augs.is_empty() {
         lines.push(format!("AUGS={}", player.hero.installed_augs.join(",")));
     }
@@ -211,7 +223,7 @@ lines.push(format!(
     fs::write(slot_file_path(slot), lines.join("\n")).map_err(|e| format!("Ошибка записи: {}", e))
 }
 
-pub fn load_game_slot(slot: usize, is_en: bool) -> Result<(Galaxy, PlayerState, u32), String> {
+pub fn load_game_slot(slot: usize, is_en: bool) -> Result<(Galaxy, PlayerState, u32, SavedLocation), String> {
     let path = resolve_slot_path(slot).ok_or_else(|| if is_en { "Slot is empty.".to_string() } else { "Слот сохранения пуст.".to_string() })?;
     let content = fs::read_to_string(&path).map_err(|_| if is_en { "Save file not found.".to_string() } else { "Файл сохранения не найден.".to_string() })?;
     let mut seed: u64 = 42_007;
@@ -226,6 +238,7 @@ pub fn load_game_slot(slot: usize, is_en: bool) -> Result<(Galaxy, PlayerState, 
     let scenario = if is_horizon { StoryScenario::EventHorizon } else { StoryScenario::EchoProtocol };
     let galaxy = Galaxy::generate_full(seed, is_horizon, is_en);
     let mut turn: u32 = 1;
+    let mut saved_loc = SavedLocation::Space;
     let mut player = PlayerState::new_full(0, &galaxy, scenario, is_en);
     player.contracts.clear();
     player.notes.clear();
@@ -342,6 +355,15 @@ if p.len() >= 10 {
                     player.sys_ai = p[3] as u8;
                 }
             }
+        } else if let Some(v) = line.strip_prefix("LOC=") {
+            let p: Vec<usize> = v.split(',').filter_map(|s| s.parse().ok()).collect();
+            if p.len() >= 4 {
+                saved_loc = match p[0] {
+                    1 => SavedLocation::City { planet_idx: p[1], px: p[2], py: p[3] },
+                    2 => SavedLocation::Surface { planet_idx: p[1], rx: p[2], ry: p[3] },
+                    _ => SavedLocation::Space,
+                };
+            }
         } else if let Some(v) = line.strip_prefix("AUGS=") {
             player.hero.installed_augs = v.split(',').filter(|s| !s.is_empty()).map(|s| s.to_string()).collect();
         } else if let Some(v) = line.strip_prefix("NOTE=") {
@@ -349,7 +371,7 @@ if p.len() >= 10 {
         }
     }
 
-    Ok((galaxy, player, turn))
+    Ok((galaxy, player, turn, saved_loc))
 }
 
 /// Отрисовка заставки (если is_start_screen) и центрального черного окна меню (1..4)
