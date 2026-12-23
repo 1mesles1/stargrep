@@ -201,6 +201,13 @@ ScreenMode::GameOver => {
                 let bx = (cols.saturating_sub(bw)) / 2;
                 let by = (rows.saturating_sub(bh)) / 2;
                 let title = if is_en { "PILOT UPGRADE — SPEND STAT POINTS" } else { "ПОВЫШЕНИЕ УРОВНЯ — ХАРАКТЕРИСТИКИ" };
+                for y in by..(by + bh) {
+                    for x in bx..(bx + bw) {
+                        canvas.set_pixel(x as i32, (y * 2) as i32, Color::Black);
+                        canvas.set_pixel(x as i32, (y * 2 + 1) as i32, Color::Black);
+                        canvas.draw_text(x, y, " ", Color::White);
+                    }
+                }
                 canvas.draw_box(bx, by, bw, bh, title, Color::Yellow);
                 let sub = if is_en {
                     format!("Level: {}/10 | XP: {}/300 | Free points: {} (Cap: 15)", player.hero.level, player.hero.xp, player.hero.stat_points)
