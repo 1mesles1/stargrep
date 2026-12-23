@@ -13,7 +13,21 @@ use crate::world::{Galaxy, Race};
 
 pub const SAVE_FILE: &str = "stargrep_save.txt";
 
-pub fn slot_file(slot: usize) -> &'static str {
+pub fn save_dir() -> std::path::PathBuf {
+    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
+        if !xdg.trim().is_empty() {
+            return std::path::PathBuf::from(xdg).join("stargrep");
+        }
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        if !home.trim().is_empty() {
+            return std::path::PathBuf::from(home).join(".config").join("stargrep");
+        }
+    }
+    std::path::PathBuf::from(".")
+}
+
+pub fn slot_filename(slot: usize) -> &'static str {
     match slot {
         1 => "stargrep_save_1.txt",
         2 => "stargrep_save_2.txt",
@@ -21,13 +35,21 @@ pub fn slot_file(slot: usize) -> &'static str {
     }
 }
 
-pub fn resolve_slot_path(slot: usize) -> Option<String> {
-    let primary = slot_file(slot);
-    if Path::new(primary).exists() {
-        return Some(primary.to_string());
+pub fn slot_file_path(slot: usize) -> std::path::PathBuf {
+    save_dir().join(slot_filename(slot))
+}
+
+pub fn resolve_slot_path(slot: usize) -> Option<std::path::PathBuf> {
+    let primary = slot_file_path(slot);
+    if primary.exists() {
+        return Some(primary);
+    }
+    let legacy_slot = std::path::PathBuf::from(slot_filename(slot));
+    if legacy_slot.exists() {
+        return Some(legacy_slot);
     }
     if slot == 1 && Path::new(SAVE_FILE).exists() {
-        return Some(SAVE_FILE.to_string());
+        return Some(std::path::PathBuf::from(SAVE_FILE));
     }
     None
 }
@@ -184,7 +206,9 @@ lines.push(format!(
         lines.push(format!("NOTE={}", n.replace('\n', " ")));
     }
 
-    fs::write(slot_file(slot), lines.join("\n")).map_err(|e| format!("Ошибка записи: {}", e))
+    let dir = save_dir();
+    fs::create_dir_all(&dir).map_err(|e| format!("Ошибка создания каталога: {}", e))?;
+    fs::write(slot_file_path(slot), lines.join("\n")).map_err(|e| format!("Ошибка записи: {}", e))
 }
 
 pub fn load_game_slot(slot: usize, is_en: bool) -> Result<(Galaxy, PlayerState, u32), String> {

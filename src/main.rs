@@ -310,9 +310,9 @@ ScreenMode::GameOver => {
                                             format!("Сохранено в Слот {}!", slot)
                                         };
                                         log_messages.push(if is_en {
-                                            format!("Progress saved to Slot {} (stargrep_save_{}.txt).", slot, slot)
+                                            format!("Progress saved to Slot {} (~/.config/stargrep/stargrep_save_{}.txt).", slot, slot)
                                         } else {
-                                            format!("Прогресс сохранён в Слот {} (stargrep_save_{}.txt).", slot, slot)
+                                            format!("Прогресс сохранён в Слот {} (~/.config/stargrep/stargrep_save_{}.txt).", slot, slot)
                                         });
                                         sound::beep(opts.sound_enabled);
                                     }
