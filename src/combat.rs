@@ -33,9 +33,9 @@ pub struct CombatState {
 }
 
 impl CombatState {
-    pub fn new_space(seed: u64, sector_race: Race, ai_revealed: bool) -> Self {
+    pub fn new_space(seed: u64, _sector_race: Race, ai_revealed: bool, force_ai: bool) -> Self {
         let mut rng = SeedRng::new(seed);
-        let is_ai = sector_race == Race::AncientAI || rng.chance(40);
+        let is_ai = force_ai;
         let (name, hp, dmg, reward) = if is_ai {
             let label = if ai_revealed { "Перехватчик Древнего ИИ" } else { "Неопознанный черный дрон" };
             (label.to_string(), rng.range(50, 80), rng.range(10, 16), rng.range(130, 210))
@@ -361,6 +361,13 @@ impl CombatState {
 
         if self.enemy_hp <= 0 {
             player.ship.credits += self.reward_credits;
+            if self.kind == CombatKind::Space && self.boss_tag.is_none() {
+                if self.is_unknown_ai {
+                    player.sys_ai = player.sys_ai.saturating_sub(1);
+                } else {
+                    player.sys_pirates = player.sys_pirates.saturating_sub(1);
+                }
+            }
             global_log.push(format!("ПОБЕДА! {} уничтожен (+{} кр.).", self.enemy_name, self.reward_credits));
 
             if let Some(pos) = player.contracts.iter().position(|c| c.title.contains("Уничтожить")) {

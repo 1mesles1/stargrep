@@ -110,6 +110,8 @@ pub struct PlayerState {
     pub notes: Vec<String>,
     pub reputation: [i32; 5],
     pub race_quests: RaceQuestsState,
+    pub sys_pirates: u8,
+    pub sys_ai: u8,
 }
 
 impl PlayerState {
@@ -136,6 +138,9 @@ impl PlayerState {
         let rq3 = find_sys(None, false, 4);
         let rq3_p = galaxy.systems[rq3].planets.iter().position(|p| !p.inhabited).unwrap_or(0);
         let rq4 = find_sys(Some(Race::Psionics), false, 5);
+        let mut init_rng = crate::world::SeedRng::new(galaxy.seed ^ 0x5511);
+        let init_pirates = init_rng.range(5, 11) as u8;
+        let init_ai = init_rng.range(5, 11) as u8;
 
         Self {
             hero: HeroStats {
@@ -183,6 +188,8 @@ impl PlayerState {
                 "Обшивка пробита неизвестным типом оружия.".to_string(),
             ],
             reputation: [10, 0, -10, 5, 0],
+            sys_pirates: init_pirates,
+            sys_ai: init_ai,
             race_quests: RaceQuestsState {
                 status: [0; 5],
                 target_sys: [rq0, rq1, rq2, rq3, rq4],

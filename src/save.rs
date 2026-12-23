@@ -89,8 +89,8 @@ lines.push(format!(
         "PSIB={},{},{},{}",
         if player.race_quests.has_psi_beacon { 1 } else { 0 },
         player.race_quests.teleport_last_turn,
-        player.race_quests.target_sys[2],
-        player.race_quests.target_sys[3]
+        player.sys_pirates,
+        player.sys_ai
     ));
 
     for c in &player.contracts {
@@ -244,6 +244,10 @@ if p.len() >= 10 {
             if p.len() >= 2 {
                 player.race_quests.has_psi_beacon = p[0] == 1;
                 player.race_quests.teleport_last_turn = p[1];
+                if p.len() >= 4 {
+                    player.sys_pirates = p[2] as u8;
+                    player.sys_ai = p[3] as u8;
+                }
             }
         } else if let Some(v) = line.strip_prefix("NOTE=") {
             player.notes.push(v.to_string());
@@ -278,7 +282,7 @@ pub fn draw_main_menu(canvas: &mut Canvas, cols: usize, rows: usize, is_start_sc
 
     // Черное окно меню строго по центру экрана
     let box_w = 46;
-    let box_h = 15;
+    let box_h = 16;
     let bx = cols.saturating_sub(box_w) / 2;
     let by = rows.saturating_sub(box_h) / 2;
 
@@ -308,13 +312,14 @@ pub fn draw_main_menu(canvas: &mut Canvas, cols: usize, rows: usize, is_start_sc
         if is_start_screen { "[3] Сохранение (недоступно)" } else { "[3] Сохранение" },
         if is_start_screen { Color::DarkGrey } else { Color::Green },
     );
-    canvas.draw_text(bx + 4, by + 9, "[4] Выход из игры", Color::Red);
+    canvas.draw_text(bx + 4, by + 9, "[4] Опции", Color::Yellow);
+    canvas.draw_text(bx + 4, by + 11, "[5] Выход из игры", Color::Red);
 
     if !is_start_screen {
-        canvas.draw_text(bx + 4, by + 11, "[Esc / Q] Вернуться в игру", Color::Grey);
+        canvas.draw_text(bx + 4, by + 13, "[Esc / Q] Вернуться в игру", Color::Grey);
     }
     if !status_msg.is_empty() {
-        canvas.draw_text_clipped(bx + 2, by + 13, box_w - 4, status_msg, Color::Yellow);
+        canvas.draw_text_clipped(bx + 2, by + 14, box_w - 4, status_msg, Color::Yellow);
     }
 }
 pub fn draw_ending_choice(canvas: &mut Canvas, map_w: usize, map_h: usize) {

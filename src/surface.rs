@@ -39,6 +39,7 @@ pub struct SurfacePlan {
     pub ship_y: usize,
     pub rx: usize,
     pub ry: usize,
+    pub robots_left: u8,
     pub objects: Vec<SurfaceObject>,
 }
 
@@ -101,6 +102,7 @@ impl SurfacePlan {
             }
         }
 
+        let robots_left = rng.range(5, 11) as u8;
         Self {
             planet_idx,
             planet_name: planet.name.clone(),
@@ -109,6 +111,7 @@ impl SurfacePlan {
             ship_y,
             rx: ship_x + 3,
             ry: ship_y,
+            robots_left,
             objects,
         }
     }

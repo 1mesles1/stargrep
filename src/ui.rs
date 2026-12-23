@@ -255,7 +255,14 @@ pub fn draw_right_panel(
         }
 
         RightTab::Factions => {
-            canvas.draw_text(rx, 3, "── ОТНОШЕНИЯ С РАСАМИ ─────────────────────", Color::DarkGrey);
+            let sys_race_name = if sys.race == Race::AncientAI && !player.main_quest.ai_revealed {
+                "Неизвестная угроза"
+            } else {
+                sys.race.name()
+            };
+            canvas.draw_text(rx, 3, &format!("Сектор: {} ({})", sys.name, sys_race_name), sys.race.color());
+
+            canvas.draw_text(rx, 5, "── ОТНОШЕНИЯ С РАСАМИ ─────────────────────", Color::DarkGrey);
             let main_races = [
                 Race::Humans,
                 Race::Cyborgs,
@@ -272,20 +279,20 @@ pub fn draw_right_panel(
                 } else {
                     Color::Yellow
                 };
-                canvas.draw_text(rx, 5 + i * 2, &format!("{:<14}: {:+4}", race.name(), rep), rep_col);
+                canvas.draw_text(rx, 7 + i * 2, &format!("{:<14}: {:+4}", race.name(), rep), rep_col);
             }
-            canvas.draw_text(rx, 16, "── НЕИЗВЕСТНАЯ СИЛА ───────────────────────", Color::DarkGrey);
-            if player.main_quest.ai_revealed {
-                canvas.draw_text(rx, 17, "Древний ИИ    : ВРАЖДЕБЕН ВСЕМ", Color::Red);
+
+            canvas.draw_text(rx, 17, "── УГРОЗА ─────────────────────────────────", Color::DarkGrey);
+            let pir_col = if player.sys_pirates > 0 { Color::Yellow } else { Color::Green };
+            canvas.draw_text(rx, 18, &format!("Пираты сектора: {} кор.", player.sys_pirates), pir_col);
+
+            let anom_col = if player.sys_ai > 0 { Color::Red } else { Color::DarkGreen };
+            let anom_lbl = if player.main_quest.ai_revealed {
+                "Аномальная угроза: Древний ИИ"
             } else {
-                canvas.draw_text(rx, 17, "???           : АНОМАЛЬНЫЕ НАПАДЕНИЯ", Color::DarkRed);
-            }
-            let sys_race_name = if sys.race == Race::AncientAI && !player.main_quest.ai_revealed {
-                "Неизвестная угроза"
-            } else {
-                sys.race.name()
+                "Аномальная угроза: ???"
             };
-            canvas.draw_text(rx, 19, &format!("Сектор: {} ({})", sys.name, sys_race_name), sys.race.color());
+            canvas.draw_text(rx, 19, anom_lbl, anom_col);
         }
     }
 
