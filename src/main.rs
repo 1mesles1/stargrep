@@ -181,7 +181,7 @@ ScreenMode::GameOver => {
                 }
             };
 
-            draw_right_panel(&mut canvas, map_w, map_h, turn, &player, &galaxy, cols, rows, opts.lang);
+            draw_right_panel(&mut canvas, map_w, map_h, turn, &player, &galaxy, cols, rows, opts.lang, opts.max_level);
             draw_bottom_panel(&mut canvas, map_h, cols, rows, &log_messages, hint, opts.lang);
 
             if intro_open {
@@ -210,9 +210,9 @@ ScreenMode::GameOver => {
                 }
                 canvas.draw_box(bx, by, bw, bh, title, Color::Yellow);
                 let sub = if is_en {
-                    format!("Level: {}/10 | XP: {}/300 | Free points: {} (Cap: 15)", player.hero.level, player.hero.xp, player.hero.stat_points)
+                    format!("Level: {}/{} | XP: {}/300 | Free points: {} (Cap: 15)", player.hero.level, opts.max_level, player.hero.xp, player.hero.stat_points)
                 } else {
-                    format!("Уровень: {}/10 | XP: {}/300 | Свободно очков: {} (Макс: 15)", player.hero.level, player.hero.xp, player.hero.stat_points)
+                    format!("Уровень: {}/{} | XP: {}/300 | Свободно очков: {} (Макс: 15)", player.hero.level, opts.max_level, player.hero.xp, player.hero.stat_points)
                 };
                 canvas.draw_text_clipped(bx + 2, by + 2, bw - 4, &sub, Color::Cyan);
                 let lines = if is_en {
@@ -415,7 +415,15 @@ ScreenMode::GameOver => {
                                 sound::beep(opts.sound_enabled);
                             }
                             KeyCode::Char('4') => { opts.lang = opts.lang.toggle(); sound::beep(opts.sound_enabled); }
-                            KeyCode::Char('5') | KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Char('й') | KeyCode::Char('Й') => {
+                            KeyCode::Char('5') | KeyCode::Right => {
+                                opts.max_level = if opts.max_level >= 30 { 10 } else { opts.max_level + 1 };
+                                sound::beep(opts.sound_enabled);
+                            }
+                            KeyCode::Left => {
+                                opts.max_level = if opts.max_level <= 10 { 30 } else { opts.max_level - 1 };
+                                sound::beep(opts.sound_enabled);
+                            }
+                            KeyCode::Char('6') | KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Char('й') | KeyCode::Char('Й') => {
                                 options_open = false;
                             }
                             _ => {}
@@ -541,7 +549,7 @@ fn handle_mode_input(
                     if let Some(pos) = player.contracts.iter().position(|c| c.kind == ContractKind::LostBeacon && c.system_id == sys.id) {
                         let c = player.contracts.remove(pos);
                         player.ship.credits += c.reward;
-                    player.add_xp(80, opts.lang == Lang::En, log);
+                    player.add_xp(80, opts.max_level, opts.lang == Lang::En, log);
                         log.push(format!("МАЯК SOS ПОДОБРАН! Контракт выполнен (+{} кр.)!", c.reward));
                         return;
                     }
@@ -578,7 +586,7 @@ fn handle_mode_input(
                             for ci in delivered.into_iter().rev() {
                                 let c = player.contracts.remove(ci);
                                 player.ship.credits += c.reward;
-                    player.add_xp(80, opts.lang == Lang::En, log);
+                    player.add_xp(80, opts.max_level, opts.lang == Lang::En, log);
                                 log.push(format!("ГРУЗ СДАН в Космопорту {}: {} (+{} кр.)!", p.name, c.title, c.reward));
                             }
 
@@ -604,7 +612,7 @@ fn handle_mode_input(
                     if rng.chance(25) {
                         let c = player.contracts.remove(pos);
                         player.ship.credits += c.reward;
-                    player.add_xp(80, opts.lang == Lang::En, log);
+                    player.add_xp(80, opts.max_level, opts.lang == Lang::En, log);
                         log.push(format!("ЦЕЛЬ ОБНАРУЖЕНА! Бой за контракт '{}' (+{} кр. при победе)!", c.title, c.reward));
                         let battle = CombatState::new_space(rng.next_u64(), sys.race, player.main_quest.ai_revealed, false, player.main_quest.scenario == StoryScenario::EventHorizon, opts.lang == Lang::En);
                         let prev = std::mem::replace(mode, ScreenMode::System);

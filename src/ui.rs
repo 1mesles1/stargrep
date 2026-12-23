@@ -17,6 +17,7 @@ pub fn draw_right_panel(
     cols: usize,
     rows: usize,
     lang: Lang,
+    max_level: u8,
 ) {
     canvas.draw_box(map_w, 0, RIGHT_PANEL_W, map_h, if lang == Lang::En { "ONBOARD COMPUTER" } else { "БОРТОВОЙ КОМПЬЮТЕР" }, Color::DarkCyan);
     let rx = map_w + 2;
@@ -96,16 +97,54 @@ pub fn draw_right_panel(
 
             let slots = player.hero.installed_augs.len();
             let full_mod = if player.hero.stat_points > 0 {
-                if lang == Lang::En { format!("Lv:{}/10 [U: +{} PTS!] | Slots: {}/3", player.hero.level, player.hero.stat_points, slots) } else { format!("Ур:{}/10 [U: +{} ОЧКО!] | Слоты: {}/3", player.hero.level, player.hero.stat_points, slots) }
-            } else if lang == Lang::En { format!("Lv:{}/10 (XP:{}/300) | Slots: {}/3", player.hero.level, player.hero.xp, slots) } else { format!("Ур:{}/10 (XP:{}/300) | Слоты: {}/3", player.hero.level, player.hero.xp, slots) };
+                if lang == Lang::En { format!("Lv:{}/{} [U: +{} PTS!] | Slots: {}/3", player.hero.level, max_level, player.hero.stat_points, slots) } else { format!("Ур:{}/{} [U: +{} ОЧКО!] | Слоты: {}/3", player.hero.level, max_level, player.hero.stat_points, slots) }
+            } else if lang == Lang::En { format!("Lv:{}/{} (XP:{}/300) | Slots: {}/3", player.hero.level, max_level, player.hero.xp, slots) } else { format!("Ур:{}/{} (XP:{}/300) | Слоты: {}/3", player.hero.level, max_level, player.hero.xp, slots) };
             canvas.draw_text_clipped(rx, 19, text_w, &full_mod, if player.hero.stat_points > 0 { Color::Yellow } else { Color::Magenta });
 
-            canvas.draw_text(rx, 21, if lang == Lang::En { "── SYSTEM PLANETS ─────────────────────────" } else { "── ПЛАНЕТЫ СИСТЕМЫ ────────────────────────" }, Color::DarkGrey);
-            for (idx, p) in sys.planets.iter().enumerate() {
-                if 22 + idx >= map_h - 3 { break; }
-                let kind_txt = if p.inhabited { if lang == Lang::En { "City" } else { "Город" } } else if lang == Lang::En { "Barren" } else { "Необитаема" };
-                let p_col = if p.inhabited { Color::Green } else { Color::Grey };
-                canvas.draw_text(rx, 22 + idx, &format!("• {} [{}]", p.name, kind_txt), p_col);
+            let mut relics: Vec<String> = Vec::new();
+            if player.ship_gear.weapon == Some(crate::equipment::ShipWeaponKind::Singularity) {
+                relics.push(if lang == Lang::En { "★ Singularity Cannon [Ship | Locked]".to_string() } else { "★ Пушка «Сингулярность» [Корабль | Несмен.]".to_string() });
+            }
+            if player.ship_gear.shield == Some(crate::equipment::ShipShieldKind::TerraAegis) {
+                relics.push(if lang == Lang::En { "★ Terra Aegis 25% [Ship | Locked]".to_string() } else { "★ Щит «Эгида Терры» 25% [Корабль | Несмен.]".to_string() });
+            }
+            if player.hero_gear.suit == Some(crate::equipment::SuitKind::AncientScale) {
+                relics.push(if lang == Lang::En { "★ Wyrm Scale +5HP/t [Suit | Locked]".to_string() } else { "★ Чешуя Ящера +5HP/ход [Броня | Несмен.]".to_string() });
+            }
+            if player.race_quests.has_terraformer {
+                relics.push(if lang == Lang::En { "★ Geo-Incubator -> [T] on barren planet".to_string() } else { "★ Гео-инкубатор -> [T] на мёртвой планете".to_string() });
+            } else if player.race_quests.colony.is_some() {
+                relics.push(if lang == Lang::En { "★ Swarm Colony Established [Active]".to_string() } else { "★ Колония Роя основана [Активно]".to_string() });
+            }
+            if player.race_quests.has_psi_beacon {
+                let cd_txt = if turn < player.race_quests.teleport_last_turn + 50 && player.race_quests.teleport_last_turn > 0 {
+                    let left = (player.race_quests.teleport_last_turn + 50) - turn;
+                    if lang == Lang::En { format!("CD {}t", left) } else { format!("КД {}х", left) }
+                } else if lang == Lang::En { "Ready".to_string() } else { "Готов".to_string() };
+                relics.push(if lang == Lang::En { format!("★ Void Psi-Beacon -> [T] in space ({})", cd_txt) } else { format!("★ Пси-маяк Бездны -> [T] в космосе ({})", cd_txt) });
+            }
+
+            let mut cur_y = 21;
+            if !relics.is_empty() {
+                canvas.draw_text(rx, cur_y, if lang == Lang::En { "── UNIQUE RELICS ──────────────────────────" } else { "── УНИКАЛЬНЫЕ РЕЛИКВИИ ────────────────────" }, Color::Yellow);
+                cur_y += 1;
+                for r_line in relics {
+                    if cur_y >= map_h - 4 { break; }
+                    canvas.draw_text_clipped(rx, cur_y, text_w, &r_line, Color::Cyan);
+                    cur_y += 1;
+                }
+                cur_y += 1;
+            }
+
+            if cur_y < map_h - 3 {
+                canvas.draw_text(rx, cur_y, if lang == Lang::En { "── SYSTEM PLANETS ─────────────────────────" } else { "── ПЛАНЕТЫ СИСТЕМЫ ────────────────────────" }, Color::DarkGrey);
+                cur_y += 1;
+                for (idx, p) in sys.planets.iter().enumerate() {
+                    if cur_y + idx >= map_h - 2 { break; }
+                    let kind_txt = if p.inhabited { if lang == Lang::En { "City" } else { "Город" } } else if lang == Lang::En { "Barren" } else { "Необитаема" };
+                    let p_col = if p.inhabited { Color::Green } else { Color::Grey };
+                    canvas.draw_text(rx, cur_y + idx, &format!("• {} [{}]", p.name, kind_txt), p_col);
+                }
             }
         }
 

@@ -359,12 +359,20 @@ if matches!(code, KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Char('й') 
                 }
             }
             ShopAction::BuyShipWeapon(w) => {
+                if player.ship_gear.weapon == Some(ShipWeaponKind::Singularity) {
+                    log.push("Установлено уникальное орудие «Сингулярность» — замена невозможна!".to_string());
+                    return BuildingActionResult::Stay;
+                }
                 let r = player.ship_gear.weapon.map(|o| o.stats().2).unwrap_or(0);
                 player.ship.credits = player.ship.credits - cost + r;
                 player.ship_gear.weapon = Some(w);
                 log.push(if r > 0 { format!("Установлено: {} (возврат за старое: +{} кр.).", w.stats().0, r) } else { format!("На корабль установлено: {}.", w.stats().0) });
             }
             ShopAction::BuyShipShield(s) => {
+                if player.ship_gear.shield == Some(ShipShieldKind::TerraAegis) {
+                    log.push("Установлен уникальный щит «Эгида Терры» — замена невозможна!".to_string());
+                    return BuildingActionResult::Stay;
+                }
                 let r = player.ship_gear.shield.map(|o| o.stats().2).unwrap_or(0);
                 player.ship.credits = player.ship.credits - cost + r;
                 player.ship_gear.shield = Some(s);
@@ -382,6 +390,10 @@ if matches!(code, KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Char('й') 
                 log.push(if r > 0 { format!("Экипировано: {} (возврат за замену: +{} кр.).", w.stats().0, r) } else { format!("Экипировано оружие: {} ({}).", w.stats().0, player.hero_gear.summary()) });
             }
             ShopAction::BuySuit(s) => {
+                if player.hero_gear.suit == Some(SuitKind::AncientScale) {
+                    log.push("Надета уникальная броня «Чешуя Древнего Ящера» — замена невозможна!".to_string());
+                    return BuildingActionResult::Stay;
+                }
                 let r = player.hero_gear.suit.map(|o| o.stats().2).unwrap_or(0);
                 player.ship.credits = player.ship.credits - cost + r;
                 player.hero_gear.suit = Some(s);

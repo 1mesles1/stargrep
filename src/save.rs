@@ -89,7 +89,7 @@ pub fn slot_summary(slot: usize, is_en: bool) -> (bool, String) {
         } else if let Some(v) = line.strip_prefix("HERO=") {
             let p: Vec<i32> = v.split(',').filter_map(|s| s.parse().ok()).collect();
             if p.len() >= 8 {
-                level = p[7].clamp(1, 10);
+                level = p[7].clamp(1, 30);
             }
         }
     }
@@ -266,15 +266,15 @@ if p.len() >= 10 {
         } else if let Some(v) = line.strip_prefix("HERO=") {
             let p: Vec<i32> = v.split(',').filter_map(|s| s.parse().ok()).collect();
             if p.len() >= 7 {
-                player.hero.health = p[0].min(200);
-                player.hero.max_health = p[1].min(200);
+                player.hero.health = p[0].min(400);
+                player.hero.max_health = p[1].min(400);
                 player.hero.strength = p[2].min(15);
                 player.hero.endurance = p[3].min(15);
                 player.hero.reaction = p[4].min(15);
                 player.hero.psi = p[5].min(15);
                 player.hero.aug_mode = match p[6] { 1 => AugMode::Implants, 2 => AugMode::PsiCrystals, _ => AugMode::None };
                 if p.len() >= 11 {
-                    player.hero.level = (p[7].clamp(1, 10)) as u8;
+                    player.hero.level = (p[7].clamp(1, 30)) as u8;
                     player.hero.xp = p[8].max(0) as u32;
                     player.hero.stat_points = p[9].max(0) as u8;
                     player.hero.stim_uses = (p[10].clamp(0, 2)) as u8;

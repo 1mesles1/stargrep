@@ -122,21 +122,22 @@ pub struct PlayerState {
 }
 
 impl PlayerState {
-    pub fn add_xp(&mut self, amount: u32, is_en: bool, log: &mut Vec<String>) {
-        if self.hero.level >= 10 {
+    pub fn add_xp(&mut self, amount: u32, max_level: u8, is_en: bool, log: &mut Vec<String>) {
+        let cap = max_level.clamp(10, 30);
+        if self.hero.level >= cap {
             return;
         }
         self.hero.xp += amount;
-        while self.hero.xp >= 300 && self.hero.level < 10 {
+        while self.hero.xp >= 300 && self.hero.level < cap {
             self.hero.xp -= 300;
             self.hero.level += 1;
             self.hero.stat_points += 1;
             self.hero.max_health += 10;
             self.hero.health = self.hero.max_health;
             let msg = if is_en {
-                format!("LEVEL UP! Pilot reached level {}/10 (+10 max HP, +1 stat point! Press [U] to spend).", self.hero.level)
+                format!("LEVEL UP! Pilot reached level {}/{} (+10 max HP, +1 stat point! Press [U] to spend).", self.hero.level, cap)
             } else {
-                format!("НОВЫЙ УРОВЕНЬ! Пилот достиг {}/10 ур. (+10 макс. HP, +1 очко статов! Нажмите [U]).", self.hero.level)
+                format!("НОВЫЙ УРОВЕНЬ! Пилот достиг {}/{} ур. (+10 макс. HP, +1 очко статов! Нажмите [U]).", self.hero.level, cap)
             };
             log.push(msg);
         }

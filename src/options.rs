@@ -54,6 +54,7 @@ pub struct GameOptions {
     pub hyper_events: bool,
     pub scenario: StoryScenario,
     pub lang: Lang,
+    pub max_level: u8,
 }
 
 impl GameOptions {
@@ -63,6 +64,7 @@ impl GameOptions {
             hyper_events: true,
             scenario: StoryScenario::EchoProtocol,
             lang: Lang::Ru,
+            max_level: 10,
         }
     }
 }
@@ -162,6 +164,9 @@ pub fn tr_log(msg: &str, lang: Lang) -> String {
         ("Выносливость уже достигла предела (15)!", "Endurance has already reached the cap (15)!"),
         ("Слоты модификаций тела очищены, бонусы сброшены.", "Body augmentation slots cleared, bonuses reset."),
         ("Организм выработал иммунитет к стимуляторам (макс. 2 за игру)!", "Body developed immunity to stimulators (max 2 per game)!"),
+        ("Установлено уникальное орудие «Сингулярность» — замена невозможна!", "Unique «Singularity» cannon equipped — cannot be replaced!"),
+        ("Установлен уникальный щит «Эгида Терры» — замена невозможна!", "Unique «Terra Aegis» shield equipped — cannot be replaced!"),
+        ("Надета уникальная броня «Чешуя Древнего Ящера» — замена невозможна!", "Unique «Ancient Wyrm Scale» armor equipped — cannot be replaced!"),
         ("Вы уклонились от ответной атаки!", "You evaded the counter-attack!"),
         ("Промах! Противник уклонился от выстрела.", "Miss! Enemy evaded your shot."),
         ("Промах! Враг ушел с линии огня.", "Miss! Enemy evaded your fire."),
@@ -336,7 +341,7 @@ pub fn draw_story_intro(canvas: &mut Canvas, cols: usize, rows: usize, scenario:
     let bx = cols.saturating_sub(box_w) / 2;
     let by = rows.saturating_sub(box_h) / 2;
 
-    for y in by..(by + box_h) {
+    for y in by..(by + box_h + 2) {
         for x in bx..(bx + box_w) {
             canvas.set_pixel(x as i32, (y * 2) as i32, Color::Black);
             canvas.set_pixel(x as i32, (y * 2 + 1) as i32, Color::Black);
@@ -449,7 +454,9 @@ pub fn draw_options_menu(canvas: &mut Canvas, cols: usize, rows: usize, opts: Ga
 
     let lang_txt = if is_en { format!("[4] Language: {}", opts.lang.name()) } else { format!("[4] Язык: {}", opts.lang.name()) };
     canvas.draw_text(bx + 4, by + 9, &lang_txt, Color::Cyan);
-    canvas.draw_text(bx + 4, by + 12, if is_en { "[5 / Esc] Back to menu" } else { "[5 / Esc] Назад в меню" }, Color::Yellow);
+    let lvl_txt = if is_en { format!("[5] Max pilot level: {} (10..30)", opts.max_level) } else { format!("[5] Макс. уровень: {} (10..30)", opts.max_level) };
+    canvas.draw_text(bx + 4, by + 11, &lvl_txt, Color::Yellow);
+    canvas.draw_text(bx + 4, by + 14, if is_en { "[6 / Esc] Back to menu" } else { "[6 / Esc] Назад в меню" }, Color::White);
 }
 
 /// Случайные события при гиперпрыжке (работают, если включены в Опциях)
