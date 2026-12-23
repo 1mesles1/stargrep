@@ -9,7 +9,7 @@ license=('GPL3')
 depends=('gcc-libs')
 makedepends=('cargo')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('2b3bcf0adefab8cfd59af3036a2d39f2eba8f357e00615c3d4a06a99abc41327')
+sha256sums=('06c9645b3aec48a09f38726763a58780884fdcf0bbcd139702bf42afa279d6f7')
 
 prepare() {
     cd "$pkgname-$pkgver"
