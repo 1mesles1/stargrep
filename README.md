@@ -36,8 +36,7 @@
 ## Сборка и запуск
 Требуется установленный компилятор Rust (cargo). Рекомендуемый размер терминала: не менее 100×28 символов.
 ```bash
-git clone https://https://github.com.git
-/1mesles1/stargrep.git
+git clone https://https://github.com/1mesles1/stargrep
 cd stargrep
 cargo build --release
 ./target/release/stargrep
@@ -45,8 +44,7 @@ cargo build --release
 
 ## Установка (Arch Linux)
 ```bash
-git clone https://https://github.com.git
-/1mesles1/stargrep
+git clone https://https://github.com/1mesles1/stargrep
 cd stargrep
 makepkg -si
 ```
@@ -82,8 +80,7 @@ makepkg -si
 ## Build & Run
 Requires Rust (cargo). Recommended terminal size: at least 100×28 characters.
 ```bash
-git clone https://https://github.com.git
-/1mesles1/stargrep.git
+git clone https://https://github.com/1mesles1/stargrep
 cd stargrep
 cargo build --release
 ./target/release/stargrep
@@ -91,8 +88,7 @@ cargo build --release
 
 ## Installation (Arch Linux)
 ```bash
-git clone https://https://github.com.git
-/1mesles1/stargrep
+git clone https://https://github.com/1mesles1/stargrep
 cd stargrep
 makepkg -si
 ```
