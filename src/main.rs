@@ -732,12 +732,17 @@ fn handle_mode_input(
                                 *turn += 5;
                                 sound::beep(opts.sound_enabled);
                                 log.push(format!("Гиперпрыжок в систему {} (-{} топлива).", target.name, cost));
-                                trigger_hyperspace_event((*turn as u64).wrapping_mul(4217) ^ galaxy.seed, player, log, opts);
+                                let hyper_ambush = trigger_hyperspace_event(galaxy.seed, *turn, target_idx, player, log, opts);
                                 if player.ship.bank_debt > 0 { player.ship.bank_debt += 5; log.push(format!("Банк начислил проценты по кредиту (+5 кр., долг: {} кр.).", player.ship.bank_debt)); }
                                 if player.contracts.iter().any(|c| c.kind == ContractKind::LostBeacon && c.system_id == target_idx) {
                                     log.push("СИГНАЛ SOS: В этой системе обнаружен пропавший маяк! Нажмите [E] для подбора.".to_string());
                                 }
-                                *mode = ScreenMode::System;
+                                if hyper_ambush {
+                                    let battle = CombatState::new_space(j_rng.next_u64(), target.race, player.main_quest.ai_revealed, false, player.main_quest.scenario == StoryScenario::EventHorizon, opts.lang == Lang::En);
+                                    *mode = ScreenMode::Combat { battle, return_to: Box::new(ScreenMode::System) };
+                                } else {
+                                    *mode = ScreenMode::System;
+                                }
                             } else {
                                 log.push(format!("Недостаточно топлива! Нужно {} ед.", cost));
                             }

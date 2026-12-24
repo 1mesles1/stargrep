@@ -77,6 +77,17 @@ pub fn tr_log(msg: &str, lang: Lang) -> String {
         ("Корпус корабля уже полностью исправен!", "Ship hull is already at full integrity!"),
         ("Топливный бак уже полон!", "Fuel tank is already full!"),
         ("Аккумулятор вездехода уже заряжен на 100%!", "Rover battery is already charged to 100%!"),
+        ("ГИПЕР-СОБЫТИЕ: Пси-кристаллы заранее предупредили о гравитационном вихре — урон предотвращён (+25 XP)!", "HYPER-EVENT: Psi-crystals warned of a gravity vortex — damage prevented (+25 XP)!"),
+        ("ГИПЕР-СОБЫТИЕ: Из вихря выбросило контейнер с редкой рудой (+1 т руды в трюм).", "HYPER-EVENT: A rare ore pod emerged from the rift (+1t ore in cargo)."),
+        ("ГИПЕР-СОБЫТИЕ: Подобран обломок древнего зонда (+1 т лома в трюм).", "HYPER-EVENT: Recovered debris from an ancient probe (+1t scrap in cargo)."),
+        ("ГИПЕР-ЗАСАДА: Пираты пытались выдернуть корабль из прыжка, но ваша Реакция спасла от боя (+30 XP)!", "HYPER-AMBUSH: Pirates tried to pull you out of hyperspace, but your Reaction saved you (+30 XP)!"),
+        ("ГИПЕР-ЗАСАДА: Пиратский перехватчик выдернул ваш корабль из гиперкоридора! К бою!", "HYPER-AMBUSH: A pirate interceptor pulled your ship out of hyperspace! Battle stations!"),
+        ("СИГНАЛ ГОРИЗОНТА: Грави-датчики зафиксировали мощный выброс из центра сектора.", "HORIZON SIGNAL: Gravity sensors detected a massive surge from the sector core."),
+        ("ПЕРЕХВАТ КУЛЬТА: Шифрованная передача фанатиков: «Горизонт поглотит всех неверных...».", "CULT INTERCEPT: Encrypted fanatic broadcast: «The Horizon shall consume all unbelievers...»"),
+        ("АНОМАЛИЯ: В подпространстве мелькнули обломки пропавшей научной экспедиции.", "ANOMALY: Wreckage of a missing science expedition flashed past in subspace."),
+        ("ГИПЕР-СОБЫТИЕ: Подобран зашифрованный чёрный ящик (+1 т ценного лома в трюм).", "HYPER-EVENT: Recovered an encrypted black box (+1t valuable scrap in cargo)."),
+        ("ГИПЕР-СОБЫТИЕ: Снят фрагмент телеметрии чёрного ящика (+15 XP).", "HYPER-EVENT: Extracted black box telemetry fragment (+15 XP)."),
+        ("ГИПЕР-СОБЫТИЕ: Щиты корабля отразили рой микрометеоритов без потерь (+20 XP)!", "HYPER-EVENT: Ship shields deflected a micrometeorite swarm without damage (+20 XP)!"),
         ("Вернитесь к кораблю для взлета.", "Return to your ship to launch."),
         ("Вернитесь к кораблю для взлёта.", "Return to your ship to launch."),
         ("Батарея вездехода на нуле! Аварийный возврат на корабль.", "Rover battery at zero! Emergency return to ship."),
@@ -463,56 +474,138 @@ pub fn draw_options_menu(canvas: &mut Canvas, cols: usize, rows: usize, opts: Ga
 }
 
 /// Случайные события при гиперпрыжке (работают, если включены в Опциях)
-pub fn trigger_hyperspace_event(seed: u64, player: &mut PlayerState, log: &mut Vec<String>, opts: GameOptions) {
+/// Возвращает true, если пираты выдернули корабль из гиперпрыжка в бой
+pub fn trigger_hyperspace_event(base_seed: u64, turn: u32, target_idx: usize, player: &mut PlayerState, log: &mut Vec<String>, opts: GameOptions) -> bool {
     if !opts.hyper_events {
-        return;
+        return false;
     }
-    let mut rng = SeedRng::new(seed);
-    if !rng.chance(35) {
-        return;
+    let mut rng = SeedRng::from_parts(base_seed ^ 0xA5A5_5A5A, turn as usize, target_idx);
+    if !rng.chance(55) {
+        return false;
     }
 
-    match rng.range(0, 5) {
+    let is_en = opts.lang == Lang::En;
+    match rng.range(0, 10) {
         0 => {
-            let fuel_found = rng.range(8, 16);
+            let fuel_found = rng.range(12, 25);
             player.ship.fuel = (player.ship.fuel + fuel_found).min(player.ship.max_fuel);
-            log.push(format!("ГИПЕР-СОБЫТИЕ: В коридоре прыжка подобран дрейфующий бак (+{} топлива)!", fuel_found));
+            log.push(format!("ГИПЕР-СОБЫТИЕ: В коридоре прыжка подобран дрейфующий топливный бак (+{} топлива)!", fuel_found));
             beep(opts.sound_enabled);
+            false
         }
         1 => {
             if player.hero.aug_mode == AugMode::PsiCrystals {
-                log.push("ГИПЕР-СОБЫТИЕ: Пси-кристаллы заранее предупредили о гравитационном вихре — урон предотвращен!".to_string());
+                player.add_xp(25, player.hero.max_level, is_en, log);
+                log.push("ГИПЕР-СОБЫТИЕ: Пси-кристаллы заранее предупредили о гравитационном вихре — урон предотвращён (+25 XP)!".to_string());
             } else {
-                let dmg = rng.range(4, 10);
+                let dmg = rng.range(5, 12);
                 player.ship.hull = (player.ship.hull - dmg).max(1);
                 log.push(format!("ГИПЕР-СОБЫТИЕ: Корабль задел гравитационный шторм в подпространстве (-{} HP)!", dmg));
                 beep(opts.sound_enabled);
             }
+            false
         }
         2 => {
             if player.cargo_free() >= 1 {
-                player.ship.scrap_tons += 1;
-                log.push("ГИПЕР-СОБЫТИЕ: Из вихря выбросило обломок древнего зонда (+1 т лома в трюм).".to_string());
+                if rng.chance(50) {
+                    player.ship.ore_tons += 1;
+                    log.push("ГИПЕР-СОБЫТИЕ: Из вихря выбросило контейнер с редкой рудой (+1 т руды в трюм).".to_string());
+                } else {
+                    player.ship.scrap_tons += 1;
+                    log.push("ГИПЕР-СОБЫТИЕ: Подобран обломок древнего зонда (+1 т лома в трюм).".to_string());
+                }
                 beep(opts.sound_enabled);
             } else {
-                let creds = rng.range(35, 75);
+                let creds = rng.range(60, 130);
                 player.ship.credits += creds;
-                log.push(format!("ГИПЕР-СОБЫТИЕ: Перехвачен забытый кредитный чип (+{} кр.).", creds));
+                log.push(format!("ГИПЕР-СОБЫТИЕ: Перехвачен забытый кредитный чип контрабандистов (+{} кр.).", creds));
                 beep(opts.sound_enabled);
             }
+            false
         }
         3 => {
-            let charge = rng.range(10, 25);
+            let charge = rng.range(15, 30);
             player.ship.rover_charge = (player.ship.rover_charge + charge).min(100);
-            log.push(format!("ГИПЕР-СОБЫТИЕ: Статический разряд гипертуннеля подзарядил вездеход (+{}%).", charge));
+            player.add_xp(40, player.hero.max_level, is_en, log);
+            log.push(format!("ГИПЕР-СОБЫТИЕ: Аномальный резонанс подзарядил вездеход (+{}%) и дал +40 XP!", charge));
+            beep(opts.sound_enabled);
+            false
+        }
+        4 => {
+            if player.hero.reaction >= 11 {
+                player.add_xp(30, player.hero.max_level, is_en, log);
+                log.push("ГИПЕР-ЗАСАДА: Пираты пытались выдернуть корабль из прыжка, но ваша Реакция спасла от боя (+30 XP)!".to_string());
+                false
+            } else {
+                log.push("ГИПЕР-ЗАСАДА: Пиратский перехватчик выдернул ваш корабль из гиперкоридора! К бою!".to_string());
+                beep(opts.sound_enabled);
+                true
+            }
+        }
+        5 => {
+            let r_idx = (rng.next_u64() as usize) % 5;
+            let r_names = ["Людей", "Киборгов", "Рептилоидов", "Инсектоидов", "Псиоников"];
+            player.reputation[r_idx] += 3;
+            player.add_xp(25, player.hero.max_level, is_en, log);
+            if player.hero.aug_mode == AugMode::Implants {
+                player.ship.credits += 80;
+                log.push(format!("ГИПЕР-СОБЫТИЕ: Спасена капсула беженцев {} (+3 реп., +80 кр. награды, +25 XP)!", r_names[r_idx]));
+            } else {
+                log.push(format!("ГИПЕР-СОБЫТИЕ: Спасена капсула беженцев {} (+3 реп., +25 XP)!", r_names[r_idx]));
+            }
+            beep(opts.sound_enabled);
+            false
+        }
+        6 => {
+            let saved_fuel = rng.range(8, 16);
+            player.ship.fuel = (player.ship.fuel + saved_fuel).min(player.ship.max_fuel);
+            player.add_xp(15, player.hero.max_level, is_en, log);
+            log.push(format!("ГИПЕР-СОБЫТИЕ: Попутный гравитационный поток сэкономил топливо (+{} ед., +15 XP)!", saved_fuel));
+            false
+        }
+        7 => {
+            if player.hero.psi >= 8 || player.hero.reaction >= 9 {
+                let creds = rng.range(120, 221);
+                player.ship.credits += creds;
+                player.add_xp(30, player.hero.max_level, is_en, log);
+                log.push(format!("ГИПЕР-СОБЫТИЕ: Расшифрован чёрный ящик курьера — найден тайник (+{} кр., +30 XP)!", creds));
+            } else if player.cargo_free() >= 1 {
+                player.ship.scrap_tons += 1;
+                log.push("ГИПЕР-СОБЫТИЕ: Подобран зашифрованный чёрный ящик (+1 т ценного лома в трюм).".to_string());
+            } else {
+                player.add_xp(15, player.hero.max_level, is_en, log);
+                log.push("ГИПЕР-СОБЫТИЕ: Снят фрагмент телеметрии чёрного ящика (+15 XP).".to_string());
+            }
+            beep(opts.sound_enabled);
+            false
+        }
+        8 => {
+            if player.ship_gear.shield.is_some() {
+                player.add_xp(20, player.hero.max_level, is_en, log);
+                log.push("ГИПЕР-СОБЫТИЕ: Щиты корабля отразили рой микрометеоритов без потерь (+20 XP)!".to_string());
+            } else {
+                let dmg = rng.range(3, 7);
+                player.ship.hull = (player.ship.hull - dmg).max(1);
+                log.push(format!("ГИПЕР-СОБЫТИЕ: Рой микрометеоритов поцарапал обшивку без щита (-{} HP)!", dmg));
+                beep(opts.sound_enabled);
+            }
+            false
         }
         _ => {
-            let msgs = [
-                "ЭХО ПУСТОТЫ: На частоте 404 зафиксирован сигнал «STARGREP... ЖДЕМ...».",
-                "ПЕРЕХВАТ: Торговый конвой Киборгов сообщает о пиратах на окраинах сектора.",
-                "АНОМАЛИЯ: Датчики засекли силуэт огромного корабля на параллельном курсе.",
+            player.add_xp(10, player.hero.max_level, is_en, log);
+            let msgs_echo = [
+                "ЭХО ПУСТОТЫ: На частоте 404 зафиксирован сигнал «STARGREP... МЫ ПОМНИМ ТЕБЯ...» (+10 XP).",
+                "ПЕРЕХВАТ: Торговый конвой Киборгов сообщает о засадах пиратов на окраинах сектора (+10 XP).",
+                "АНОМАЛИЯ: Датчики засекли силуэт огромного корабля Древних на параллельном курсе (+10 XP).",
             ];
-            log.push(msgs[(rng.next_u64() as usize) % msgs.len()].to_string());
+            let msgs_hz = [
+                "СИГНАЛ ГОРИЗОНТА: Грави-датчики зафиксировали мощный выброс из центра сектора (+10 XP).",
+                "ПЕРЕХВАТ КУЛЬТА: Шифрованная передача фанатиков: «Горизонт поглотит всех неверных...» (+10 XP).",
+                "АНОМАЛИЯ: В подпространстве мелькнули обломки пропавшей научной экспедиции (+10 XP).",
+            ];
+            let pool = if player.main_quest.scenario == StoryScenario::EventHorizon { &msgs_hz } else { &msgs_echo };
+            log.push(pool[(rng.next_u64() as usize) % pool.len()].to_string());
+            false
         }
     }
 }
