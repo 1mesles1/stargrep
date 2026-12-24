@@ -111,6 +111,9 @@ pub fn system_matches_query(s: &crate::world::StarSystem, query: &str, citadel_u
     if q.is_empty() {
         return false;
     }
+    if s.is_citadel && citadel_unlocked && (q == "горизонт-0" || q == "horizon-0" || q == "горизонт" || q == "horizon" || q == "колыбель" || q == "cradle") {
+        return true;
+    }
     if s.name.to_lowercase().contains(&q) {
         return true;
     }

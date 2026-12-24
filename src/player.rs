@@ -182,7 +182,11 @@ impl PlayerState {
             }).map(|s| s.id).unwrap_or(fallback)
         };
 
-        let t0 = find_sys(None, false, 1);
+        let t0 = if scenario == StoryScenario::EventHorizon && galaxy.systems[start_system].planets.iter().any(|p| !p.inhabited) {
+            start_system
+        } else {
+            find_sys(None, false, 1)
+        };
         let t1 = find_sys(Some(Race::Cyborgs), true, 2);
         let t2 = find_sys(Some(Race::Reptilians), true, 3);
         let t3 = find_sys(Some(Race::Psionics), true, 4);

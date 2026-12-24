@@ -241,13 +241,14 @@ impl Planet {
 
         let mut decors = Vec::new();
         let tree_target = 25 + extra_trees;
-        for _ in 0..(tree_target * 2) {
+        for _ in 0..(tree_target * 8) {
             if decors.len() >= tree_target { break; }
             let dx = rng.range(2, map_w.saturating_sub(3) as i32) as usize;
             let dy = rng.range(2, map_h.saturating_sub(3) as i32) as usize;
             let on_road = road_points.iter().any(|&(rx, ry)| rx == dx && ry == dy);
             let in_b = buildings.iter().any(|b| dx + 1 >= b.x && dx <= b.x + b.w && dy + 1 >= b.y && dy <= b.y + b.h);
-            if !on_road && !in_b { decors.push(CityDecor { x: dx, y: dy, kind: DecorKind::Tree }); }
+            let on_tree = decors.iter().any(|d: &CityDecor| d.x == dx && d.y == dy);
+            if !on_road && !in_b && !on_tree { decors.push(CityDecor { x: dx, y: dy, kind: DecorKind::Tree }); }
         }
         CityPlan { buildings, road_points, decors, spawn_x, spawn_y }
     }
@@ -429,7 +430,7 @@ impl Galaxy {
             }
 
             let is_citadel = i == SYSTEM_COUNT - 1;
-            let name = if is_citadel { if is_horizon { "Horizon-0".to_string() } else if is_en { "Cradle".to_string() } else { "Колыбель".to_string() } } else { names_pool[i].to_string() };
+            let name = if is_citadel { if is_horizon { if is_en { "Horizon-0".to_string() } else { "Горизонт-0".to_string() } } else if is_en { "Cradle".to_string() } else { "Колыбель".to_string() } } else { names_pool[i].to_string() };
 
             let (race, planet_count, inhabited_target, ai_threat) = if i == 0 {
                 (Race::Humans, 2, 1, 1)

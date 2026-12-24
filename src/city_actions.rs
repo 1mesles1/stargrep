@@ -308,23 +308,35 @@ if matches!(code, KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Char('й') 
 
         match action {
             ShopAction::RepairShip => {
-                player.ship.credits -= cost;
-                player.ship.hull = (player.ship.hull + 35).min(player.ship.max_hull);
-                log.push("Техники залатали пробоины обшивки (+35 HP).".to_string());
-                if !player.main_quest.ship_repaired && player.ship.hull >= 60 {
-                    player.main_quest.ship_repaired = true;
-                    log.push("СЮЖЕТ: Реактор корабля стабилизирован! (Шаг 1/3 Акта I выполнен)".to_string());
+                if player.ship.hull >= player.ship.max_hull {
+                    log.push("Корпус корабля уже полностью исправен!".to_string());
+                } else {
+                    player.ship.credits -= cost;
+                    player.ship.hull = (player.ship.hull + 35).min(player.ship.max_hull);
+                    log.push("Техники залатали пробоины обшивки (+35 HP).".to_string());
+                    if !player.main_quest.ship_repaired && player.ship.hull >= 60 {
+                        player.main_quest.ship_repaired = true;
+                        log.push("СЮЖЕТ: Реактор корабля стабилизирован! (Шаг 1/3 Акта I выполнен)".to_string());
+                    }
                 }
             }
             ShopAction::RefuelShip => {
-                player.ship.credits -= cost;
-                player.ship.fuel = (player.ship.fuel + 50).min(player.ship.max_fuel);
-                log.push("Топливные баки заправлены (+50 ед.).".to_string());
+                if player.ship.fuel >= player.ship.max_fuel {
+                    log.push("Топливный бак уже полон!".to_string());
+                } else {
+                    player.ship.credits -= cost;
+                    player.ship.fuel = (player.ship.fuel + 50).min(player.ship.max_fuel);
+                    log.push("Топливные баки заправлены (+50 ед.).".to_string());
+                }
             }
             ShopAction::ChargeRover => {
-                player.ship.credits -= cost;
-                player.ship.rover_charge = 100;
-                log.push("Аккумулятор вездехода заряжен на 100%.".to_string());
+                if player.ship.rover_charge >= 100 {
+                    log.push("Аккумулятор вездехода уже заряжен на 100%!".to_string());
+                } else {
+                    player.ship.credits -= cost;
+                    player.ship.rover_charge = 100;
+                    log.push("Аккумулятор вездехода заряжен на 100%.".to_string());
+                }
             }
             ShopAction::Launch => {
                 log.push(if lang == Lang::En { "Engines ignited. Launching into orbit...".to_string() } else { "Запуск двигателей. Взлет на орбиту...".to_string() });

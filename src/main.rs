@@ -90,7 +90,12 @@ fn main() -> std::io::Result<()> {
     let mut turn: u32 = 1;
     let mut log_messages = vec![
         format!("Галактика сгенерирована (зерно: {}). Систем: 120.", galaxy.seed),
-        if opts.lang == Lang::En { "Emergency protocol: hull damaged (32%), memory wiped.".to_string() } else { "Аварийный протокол: корпус поврежден (32%), память стерта.".to_string() },
+        match (opts.scenario, opts.lang == Lang::En) {
+                                    (StoryScenario::EventHorizon, true) => "Event Horizon protocol: gravity anomaly detected! Deploy probe in local ruins (Ω).".to_string(),
+                                    (StoryScenario::EventHorizon, false) => "Протокол «Горизонт Событий»: зафиксирована грави-аномалия! Установите зонд в руинах (Ω).".to_string(),
+                                    (StoryScenario::EchoProtocol, true) => "Emergency protocol: hull damaged (32%), memory wiped.".to_string(),
+                                    (StoryScenario::EchoProtocol, false) => "Аварийный протокол: корпус поврежден (32%), память стерта.".to_string(),
+                                },
         "Подлетите к обитаемой планете [Зеленая] и нажмите [E] для посадки.".to_string(),
     ];
 
@@ -455,7 +460,12 @@ ScreenMode::GameOver => {
                             menu_status.clear();
                             log_messages = vec![
                                 if opts.lang == Lang::En { format!("New galaxy (seed: {}). Systems: 120.", galaxy.seed) } else { format!("Новая галактика (зерно: {}). Систем: 120.", galaxy.seed) },
-                                if opts.lang == Lang::En { "Emergency protocol: hull damaged (32%), memory wiped.".to_string() } else { "Аварийный протокол: корпус поврежден (32%), память стерта.".to_string() },
+                                match (opts.scenario, opts.lang == Lang::En) {
+    (StoryScenario::EventHorizon, true) => "Event Horizon: gravity anomaly detected! Deploy probe in local ruins (Ω).".to_string(),
+    (StoryScenario::EventHorizon, false) => "Горизонт Событий: зафиксирована аномалия! Установите зонд в руинах (Ω).".to_string(),
+    (StoryScenario::EchoProtocol, true) => "Emergency protocol: hull damaged (32%), memory wiped.".to_string(),
+    (StoryScenario::EchoProtocol, false) => "Аварийный протокол: корпус поврежден (32%), память стерта.".to_string(),
+},
                             ];
                         }
                         KeyCode::Char('2') => {
@@ -743,7 +753,12 @@ fn handle_mode_input(
             let mut launch = false;
             let mut start_ambush = false;
             if let Some(menu) = active_building {
-                match menu.handle_key(code, player, galaxy, log, opts.lang) {
+                let prev_trees = player.race_quests.colony_trees;
+                let res = menu.handle_key(code, player, galaxy, log, opts.lang);
+                if player.race_quests.colony_trees != prev_trees && player.race_quests.colony == Some((sys.id, *planet_idx)) {
+                    *plan = sys.planets[*planet_idx].generate_colony_plan(map_w, map_h, player.race_quests.colony_trees);
+                }
+                match res {
                     BuildingActionResult::Stay => {}
                     BuildingActionResult::CloseBuilding => {
                         *active_building = None;

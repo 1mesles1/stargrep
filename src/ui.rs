@@ -376,23 +376,27 @@ pub fn draw_right_panel(
             canvas.draw_text(rx, 18, &if lang == Lang::En { format!("Sector Pirates: {} ships", player.sys_pirates) } else { format!("Пираты сектора: {} кор.", player.sys_pirates) }, pir_col);
 
             let (anom_lbl, anom_col) = if player.main_quest.ai_allied {
-                (if lang == Lang::En { "AI Status: Subjugated (Allied)" } else { "Статус ИИ: Подчинён (Союзник)" }, Color::Green)
+                (if lang == Lang::En { "AI Status: Subjugated (Allied)".to_string() } else { "Статус ИИ: Подчинён (Союзник)".to_string() }, Color::Green)
             } else if player.main_quest.completed {
-                (if lang == Lang::En { "Anomalous Threat: Neutralized" } else { "Аномальная угроза: Устранена" }, Color::Green)
+                (if lang == Lang::En { "Anomalous Threat: Neutralized".to_string() } else { "Аномальная угроза: Устранена".to_string() }, Color::Green)
+            } else if player.main_quest.scenario == StoryScenario::EventHorizon {
+                let col = if player.sys_ai > 0 { Color::Red } else { Color::DarkGreen };
+                let lbl = if lang == Lang::En {
+                    format!("Sector Cultists: {} ships", player.sys_ai)
+                } else {
+                    format!("Культисты сектора: {} кор.", player.sys_ai)
+                };
+                (lbl, col)
             } else {
                 let col = if player.sys_ai > 0 { Color::Red } else { Color::DarkGreen };
                 let lbl = if player.main_quest.ai_revealed {
-                    if player.main_quest.scenario == StoryScenario::EventHorizon {
-                        if lang == Lang::En { "Anomalous Threat: Void Cult" } else { "Аномальная угроза: Культ Бездны" }
-                    } else {
-                        if lang == Lang::En { "Anomalous Threat: Ancient AI" } else { "Аномальная угроза: Древний ИИ" }
-                    }
+                    if lang == Lang::En { "Anomalous Threat: Ancient AI".to_string() } else { "Аномальная угроза: Древний ИИ".to_string() }
                 } else {
-                    if lang == Lang::En { "Anomalous Threat: ???" } else { "Аномальная угроза: ???" }
+                    if lang == Lang::En { "Anomalous Threat: ???".to_string() } else { "Аномальная угроза: ???".to_string() }
                 };
                 (lbl, col)
             };
-            canvas.draw_text(rx, 19, anom_lbl, anom_col);
+            canvas.draw_text(rx, 19, &anom_lbl, anom_col);
         }
     }
 

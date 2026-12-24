@@ -74,6 +74,9 @@ pub fn tr_log(msg: &str, lang: Lang) -> String {
         return msg.to_string();
     }
     let exact = [
+        ("Корпус корабля уже полностью исправен!", "Ship hull is already at full integrity!"),
+        ("Топливный бак уже полон!", "Fuel tank is already full!"),
+        ("Аккумулятор вездехода уже заряжен на 100%!", "Rover battery is already charged to 100%!"),
         ("Вернитесь к кораблю для взлета.", "Return to your ship to launch."),
         ("Вернитесь к кораблю для взлёта.", "Return to your ship to launch."),
         ("Батарея вездехода на нуле! Аварийный возврат на корабль.", "Rover battery at zero! Emergency return to ship."),
