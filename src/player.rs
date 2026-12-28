@@ -57,6 +57,7 @@ pub struct ShipState {
     pub max_fuel: i32,
     pub cargo_max: i32, // старт 10 т, шаг +5 т, макс 50 т
     pub rover_charge: i32,
+    pub rover_max_charge: i32,
     pub credits: i32,
     pub ore_tons: i32,
     pub scrap_tons: i32,
@@ -230,6 +231,7 @@ impl PlayerState {
                 max_fuel: 100,
                 cargo_max: 10,
                 rover_charge: 80,
+                rover_max_charge: 100,
                 credits: 150,
                 ore_tons: 0,
                 scrap_tons: 0,

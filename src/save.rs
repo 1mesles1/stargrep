@@ -180,12 +180,12 @@ lines.push(format!(
         None => (-1, -1),
     };
     lines.push(format!(
-        "RACEQ={},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+        "RACEQ={},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
         player.race_quests.status[0], player.race_quests.status[1], player.race_quests.status[2], player.race_quests.status[3], player.race_quests.status[4],
         player.race_quests.progress[0], player.race_quests.progress[1], player.race_quests.progress[2], player.race_quests.progress[3], player.race_quests.progress[4],
         if player.race_quests.has_terraformer { 1 } else { 0 },
         col_s, col_p,
-        player.race_quests.colony_trees
+        player.race_quests.colony_trees, player.ship.rover_max_charge
     ));
     lines.push(format!(
         "PSIB={},{},{},{}",
@@ -374,6 +374,7 @@ if p.len() >= 10 {
                     player.race_quests.colony = Some((p[11] as usize, p[12] as usize));
                 }
                 player.race_quests.colony_trees = p[13].max(0) as usize;
+                player.ship.rover_max_charge = if p.len() > 14 && p[14] >= 100 { p[14] } else if player.ship.rover_charge > 100 { 200 } else { 100 };
             }
         } else if let Some(v) = line.strip_prefix("PSIB=") {
             let p: Vec<u32> = v.split(',').filter_map(|s| s.parse().ok()).collect();

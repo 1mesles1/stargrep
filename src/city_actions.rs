@@ -57,6 +57,7 @@ pub enum ShopAction {
     PalaceHeal,
     ColonyFreeService,
     PlantTrees,
+    UpgradeRoverBattery200,
     AcceptRaceQuest(usize),
     ClaimRaceReward(usize),
 }
@@ -145,6 +146,9 @@ impl BuildingMenu {
                 ];
                 if self.is_own_colony {
                     res.push((if lang == Lang::En { "Terraforming: plant tree grove (+15 ♣)" } else { "Озеленение: высадить рощу деревьев (+15 ♣)" }.to_string(), 80, ShopAction::PlantTrees));
+                    if player.ship.rover_max_charge < 200 {
+                        res.push((if lang == Lang::En { "Colony tech: Rover battery 200% (450 cr. + 3t ore + 3t scrap)" } else { "Проект колонии: батарея вездехода 200% (450 кр. + 3 т руды + 3 т лома)" }.to_string(), 450, ShopAction::UpgradeRoverBattery200));
+                    }
                 }
                 res
             }
@@ -330,11 +334,11 @@ if matches!(code, KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Char('й') 
                 }
             }
             ShopAction::ChargeRover => {
-                if player.ship.rover_charge >= 100 {
+                if player.ship.rover_charge >= player.ship.rover_max_charge {
                     log.push("Аккумулятор вездехода уже заряжен на 100%!".to_string());
                 } else {
                     player.ship.credits -= cost;
-                    player.ship.rover_charge = 100;
+                    player.ship.rover_charge = player.ship.rover_max_charge;
                     log.push("Аккумулятор вездехода заряжен на 100%.".to_string());
                 }
             }
@@ -454,8 +458,22 @@ if matches!(code, KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Char('й') 
             ShopAction::ColonyFreeService => {
                 player.ship.hull = player.ship.max_hull;
                 player.ship.fuel = player.ship.max_fuel;
-                player.ship.rover_charge = 100;
+                player.ship.rover_charge = player.ship.rover_max_charge;
                 log.push("Космопорт колонии: корабль, бак и вездеход восстановлены на 100%.".to_string());
+            }
+            ShopAction::UpgradeRoverBattery200 => {
+                if player.ship.rover_max_charge >= 200 {
+                    log.push("Батарея вездехода уже улучшена до 200%.".to_string());
+                } else if player.ship.ore_tons < 3 || player.ship.scrap_tons < 3 {
+                    log.push("Для сборки батареи 200% нужно минимум 3 т редкой руды и 3 т лома в трюме!".to_string());
+                } else {
+                    player.ship.credits -= cost;
+                    player.ship.ore_tons -= 3;
+                    player.ship.scrap_tons -= 3;
+                    player.ship.rover_max_charge = 200;
+                    player.ship.rover_charge = 200;
+                    log.push("КОЛОНИЯ: Установлен термоядерный блок вездехода! Максимальный заряд теперь 200%.".to_string());
+                }
             }
             ShopAction::PlantTrees => {
                 player.ship.credits -= cost;

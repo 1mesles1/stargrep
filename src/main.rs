@@ -91,6 +91,8 @@ fn main() -> std::io::Result<()> {
     let mut intro_open = false;
     let mut is_start_screen = true;
     let mut opts = GameOptions::new();
+    player.hero.max_level = opts.max_level;
+    player.main_quest.scenario = opts.scenario;
     let mut menu_status = String::new();
     let mut turn: u32 = 1;
     let mut log_messages = vec![
@@ -462,6 +464,7 @@ ScreenMode::GameOver => {
                             }
                             _ => {}
                         }
+                        opts.save();
                         continue;
                     }
                     match key.code {

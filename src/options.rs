@@ -58,13 +58,73 @@ pub struct GameOptions {
 }
 
 impl GameOptions {
+    fn config_path() -> Option<std::path::PathBuf> {
+        std::env::var("HOME").ok().map(|h| {
+            std::path::PathBuf::from(h).join(".config").join("stargrep").join("settings.conf")
+        })
+    }
+
     pub fn new() -> Self {
-        Self {
+        let mut opts = Self {
             sound_enabled: true,
             hyper_events: true,
             scenario: StoryScenario::EchoProtocol,
             lang: Lang::Ru,
             max_level: 10,
+        };
+        if let Some(path) = Self::config_path() {
+            if let Ok(text) = std::fs::read_to_string(path) {
+                for line in text.lines() {
+                    if let Some((k, v)) = line.split_once('=') {
+                        match k.trim() {
+                            "sound" => opts.sound_enabled = v.trim() == "1",
+                            "hyper" => opts.hyper_events = v.trim() == "1",
+                            "scenario" => {
+                                opts.scenario = if v.trim() == "horizon" {
+                                    StoryScenario::EventHorizon
+                                } else {
+                                    StoryScenario::EchoProtocol
+                                };
+                            }
+                            "lang" => {
+                                opts.lang = if v.trim() == "en" { Lang::En } else { Lang::Ru };
+                            }
+                            "max_level" => {
+                                if let Ok(lvl) = v.trim().parse::<u8>() {
+                                    opts.max_level = lvl.clamp(10, 30);
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+        opts
+    }
+
+    pub fn save(&self) {
+        if let Some(path) = Self::config_path() {
+            if let Some(parent) = path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let sc = match self.scenario {
+                StoryScenario::EventHorizon => "horizon",
+                StoryScenario::EchoProtocol => "echo",
+            };
+            let lg = match self.lang {
+                Lang::En => "en",
+                Lang::Ru => "ru",
+            };
+            let data = format!(
+                "sound={}\nhyper={}\nscenario={}\nlang={}\nmax_level={}\n",
+                if self.sound_enabled { 1 } else { 0 },
+                if self.hyper_events { 1 } else { 0 },
+                sc,
+                lg,
+                self.max_level
+            );
+            let _ = std::fs::write(path, data);
         }
     }
 }
@@ -525,7 +585,7 @@ pub fn trigger_hyperspace_event(base_seed: u64, turn: u32, target_idx: usize, pl
         }
         3 => {
             let charge = rng.range(15, 30);
-            player.ship.rover_charge = (player.ship.rover_charge + charge).min(100);
+            player.ship.rover_charge = (player.ship.rover_charge + charge).min(player.ship.rover_max_charge);
             player.add_xp(40, player.hero.max_level, is_en, log);
             log.push(format!("ГИПЕР-СОБЫТИЕ: Аномальный резонанс подзарядил вездеход (+{}%) и дал +40 XP!", charge));
             beep(opts.sound_enabled);

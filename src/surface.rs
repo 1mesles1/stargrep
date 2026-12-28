@@ -215,7 +215,7 @@ impl SurfacePlan {
             }
             KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Char('й') | KeyCode::Char('Й') => {
                 if self.rx.abs_diff(self.ship_x) <= 2 && self.ry.abs_diff(self.ship_y) <= 2 {
-                    player.ship.rover_charge = 100;
+                    player.ship.rover_charge = player.ship.rover_max_charge;
                     log.push("Вездеход на борту (заряд 100%). Взлет на орбиту.".to_string());
                     return SurfaceStepResult::LaunchToOrbit;
                 } else {
@@ -326,12 +326,12 @@ SurfaceObjectKind::RareOre => {
                 player.ship.rover_charge = (player.ship.rover_charge - 1).max(0);
 
                 if self.rx.abs_diff(self.ship_x) <= 2 && self.ry.abs_diff(self.ship_y) <= 2 {
-                    if player.ship.rover_charge < 100 {
-                        player.ship.rover_charge = 100;
-                        log.push(if self.planet_name.is_ascii() { "Ship power bus: rover charged to 100%.".to_string() } else { "Энергошина корабля: заряд вездехода 100%.".to_string() });
+                    if player.ship.rover_charge < player.ship.rover_max_charge {
+                        player.ship.rover_charge = player.ship.rover_max_charge;
+                        log.push(if self.planet_name.is_ascii() { format!("Ship power bus: rover charged to {}%.", player.ship.rover_max_charge) } else { format!("Энергошина корабля: заряд вездехода {}%.", player.ship.rover_max_charge) });
                     }
                 } else if player.ship.rover_charge == 0 {
-                    player.ship.rover_charge = 100;
+                    player.ship.rover_charge = player.ship.rover_max_charge;
                     log.push("АВАРИЯ: Батарея разряжена! Эвакуация на корабль (-15 HP).".to_string());
                     player.hero.health = (player.hero.health - 15).max(1);
                     return SurfaceStepResult::LaunchToOrbit;

@@ -419,7 +419,7 @@ impl CombatState {
         let (php, pmax, ginfo) = match self.kind {
             CombatKind::Space => (player.ship.hull, player.ship.max_hull, if is_en { format!("Dmg: {} | Shield: {}", player.ship_gear.weapon_damage(), player.ship_gear.defense()) } else { format!("Урон: {} | Щит: {}", player.ship_gear.weapon_damage(), player.ship_gear.defense()) }),
             CombatKind::Personal => (player.hero.health, player.hero.max_health, if is_en { format!("Dmg: {} | Armor: {}", player.hero_gear.total_weapon_damage()+player.hero.strength, player.hero_gear.total_defense()) } else { format!("Урон: {} | Защита: {}", player.hero_gear.total_weapon_damage()+player.hero.strength, player.hero_gear.total_defense()) }),
-            CombatKind::Rover => (player.ship.rover_charge, 100, if is_en { format!("Dmg: {} | Shield: {}", player.rover_gear.damage(), player.rover_gear.defense()) } else { format!("Урон: {} | Щит: {}", player.rover_gear.damage(), player.rover_gear.defense()) }),
+            CombatKind::Rover => (player.ship.rover_charge, player.ship.rover_max_charge, if is_en { format!("Dmg: {} | Shield: {}", player.rover_gear.damage(), player.rover_gear.defense()) } else { format!("Урон: {} | Щит: {}", player.rover_gear.damage(), player.rover_gear.defense()) }),
         };
         let pf = ((bw as f32) * (php.max(0) as f32 / pmax.max(1) as f32)).round() as usize;
         let pc = if php * 5 > pmax * 2 { crate::palette::slot_color(6) } else { Color::Red };
@@ -655,7 +655,7 @@ if player.cargo_free() >= 1 {
                     player.ship.rover_charge = (player.ship.rover_charge - final_dmg).max(0);
                     self.combat_log.push(if self.is_en { format!("Rover hit! Battery -{}% (shield -{}).", final_dmg, armor) } else { format!("Удар по вездеходу (-{}% заряда, щит -{}).", final_dmg, armor) });
                     if player.ship.rover_charge == 0 {
-                        player.ship.rover_charge = 100;
+                        player.ship.rover_charge = player.ship.rover_max_charge;
                         player.hero.health = (player.hero.health - 15).max(1);
                         global_log.push("АВАРИЯ: Вездеход подбит! Эвакуация на корабль (-15 HP).".to_string());
                         return CombatOutcome::Defeat;
