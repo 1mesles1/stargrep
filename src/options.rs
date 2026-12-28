@@ -443,10 +443,10 @@ pub fn draw_options_menu(canvas: &mut Canvas, cols: usize, rows: usize, opts: Ga
     canvas.draw_box(bx, by, box_w, box_h + 2, if is_en { "GAME OPTIONS" } else { "ОПЦИИ ИГРЫ" }, Color::Cyan);
 
     let snd_txt = match (opts.sound_enabled, is_en) {
-        (true, false) => "[1] Звук терминала (BEL): ВКЛ",
-        (false, false) => "[1] Звук терминала (BEL): ВЫКЛ",
-        (true, true) => "[1] Terminal bell (BEL): ON",
-        (false, true) => "[1] Terminal bell (BEL): OFF",
+        (true, false) => "[1] Звук и музыка: ВКЛ",
+        (false, false) => "[1] Звук и музыка: ВЫКЛ",
+        (true, true) => "[1] Sound & Music: ON",
+        (false, true) => "[1] Sound & Music: OFF",
     };
     let evt_txt = match (opts.hyper_events, is_en) {
         (true, false) => "[2] Случайные события в прыжке: ВКЛ",

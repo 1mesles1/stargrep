@@ -73,6 +73,7 @@ fn main() -> std::io::Result<()> {
     enable_raw_mode()?;
     execute!(stdout, EnterAlternateScreen, Hide)?;
 
+    sound::start_music_thread();
     let palette_guard = palette::TtyPaletteGuard::new();
     let _ = palette_guard.apply(&palette::TtyTheme::DEEP_SPACE);
     let mut active_theme_id: u8 = 0;
@@ -109,6 +110,7 @@ fn main() -> std::io::Result<()> {
         let rows = rows_u16 as usize;
         canvas.resize(cols, rows);
         canvas.clear();
+        sound::set_enabled(opts.sound_enabled);
 
         if cols < MIN_COLS || rows < MIN_ROWS {
             canvas.draw_box(0, 0, cols, rows, if opts.lang == Lang::En { "RESOLUTION ERROR" } else { "ОШИБКА РАЗРЕШЕНИЯ" }, Color::Red);
@@ -140,6 +142,7 @@ fn main() -> std::io::Result<()> {
             }
         } else {
             let sys = &galaxy.systems[player.ship.system_id];
+            sound::set_mood(match &mode { ScreenMode::Combat { .. } => sound::MusicMood::Combat, ScreenMode::System | ScreenMode::GalaxyMap { .. } | ScreenMode::City { .. } | ScreenMode::Surface(_) => sound::MusicMood::Explore, _ => sound::MusicMood::Menu });
             let desired_theme_id: u8 = match &mode {
                 ScreenMode::Surface(_) => 2,
                 ScreenMode::System | ScreenMode::GalaxyMap { .. } => {
