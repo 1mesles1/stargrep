@@ -70,9 +70,9 @@ impl CombatState {
         }
     }
 
-    pub fn new_personal(seed: u64, ai_revealed: bool, is_horizon: bool, is_en: bool) -> Self {
+    pub fn new_personal(seed: u64, ai_revealed: bool, is_horizon: bool, quest_completed: bool, is_en: bool) -> Self {
         let mut rng = SeedRng::new(seed);
-        let is_ai = rng.chance(45);
+        let is_ai = !quest_completed && rng.chance(45);
         let (name, hp, dmg, reward) = if is_ai {
             let label = match (is_horizon, ai_revealed, is_en) {
                 (true, true, true) => "Void Cult Zealot Acolyte",
@@ -104,17 +104,22 @@ impl CombatState {
         }
     }
 
-    pub fn new_rover(seed: u64, ai_revealed: bool, is_horizon: bool, is_en: bool) -> Self {
+    pub fn new_rover(seed: u64, ai_revealed: bool, is_horizon: bool, quest_completed: bool, is_en: bool) -> Self {
         let mut rng = SeedRng::new(seed);
-        let name = match (is_horizon, ai_revealed, is_en) {
-            (true, true, true) => "Void Cult Shock Trooper",
-            (true, false, true) => "Armed Cult Marauder",
-            (true, true, false) => "Боевой штурмовик Культа Бездны",
-            (true, false, false) => "Вооруженный мародер-культист",
-            (false, true, true) => "Ancient AI Security Drone",
-            (false, false, true) => "Ancient Auto-Turret Bot",
-            (false, true, false) => "Охранный дрон Древнего ИИ",
-            (false, false, false) => "Древний автоматический турель-бот",
+        let spawn_turret = quest_completed || rng.chance(50);
+        let name = if spawn_turret {
+            if is_en { "Ancient Auto-Turret Bot" } else { "Древний автоматический турель-бот" }
+        } else {
+            match (is_horizon, ai_revealed, is_en) {
+                (true, true, true) => "Void Cult Shock Trooper",
+                (true, false, true) => "Armed Cult Marauder",
+                (true, true, false) => "Боевой штурмовик Культа Бездны",
+                (true, false, false) => "Вооруженный мародер-культист",
+                (false, true, true) => "Ancient AI Security Drone",
+                (false, false, true) => "Ancient Auto-Turret Bot",
+                (false, true, false) => "Охранный дрон Древнего ИИ",
+                (false, false, false) => "Древний автоматический турель-бот",
+            }
         };
         let hp = rng.range(38, 60);
         let dmg = rng.range(8, 14);
@@ -126,7 +131,7 @@ impl CombatState {
             enemy_hp: hp,
             enemy_max_hp: hp,
             enemy_dmg: dmg,
-            is_unknown_ai: true,
+            is_unknown_ai: !spawn_turret,
             is_en,
             boss_tag: None,
             reward_credits: reward,
@@ -235,69 +240,200 @@ impl CombatState {
             CombatKind::Rover => if is_en { "SURFACE ROVER COMBAT" } else { "БОЙ ВЕЗДЕХОДА НА ПОВЕРХНОСТИ" },
         };
         canvas.draw_box(0, 0, map_w, map_h, title, Color::Red);
+        let cx = (map_w as i32) / 2 + 8;
+        let sy = 8;
+        let logs: String = self.combat_log.iter().rev().take(2).cloned().collect::<Vec<_>>().join(" ");
+        let crit = ["КРИТ","CRITICAL","РАКЕТ","MISSILE","ФОРСАЖ","OVERCHARGE"].iter().any(|k| logs.contains(k));
+        let psi = logs.contains("ПСИ") || logs.contains("PSI");
+        let hit = crit || psi || logs.contains("нанесли") || logs.contains("dealt");
+        let shd = ["щит","оборон","маневр","shield","evasive"].iter().any(|k| logs.contains(k));
 
-        let cx = (map_w as i32) / 2;
+        if crit { canvas.draw_glow(cx, sy+3, 12, 0.95, 1.4); }
+        else if hit { canvas.draw_glow(cx, sy+3, 9, 0.78, 1.5); }
+        else if self.boss_tag.is_some() || self.is_unknown_ai { canvas.draw_glow(cx, sy+3, 8, 0.52, 1.55); }
+        else { canvas.draw_glow(cx, sy+2, 5, 0.35, 1.65); }
+
+        let pal = [
+            ('W', Color::Grey),
+            ('C', crate::palette::slot_color(6)),
+            ('R', Color::Red),
+            ('Y', crate::palette::slot_color(4)),
+            ('D', Color::DarkGrey),
+            ('M', crate::palette::slot_color(5)),
+        ];
+        let en_low = self.enemy_name.to_lowercase();
         match self.kind {
             CombatKind::Space => {
-                canvas.draw_sprite(cx - 2, 12, &["R.W.R", ".RRR.", "..R.."], &[('R', Color::Red), ('W', Color::White)]);
+                if self.boss_tag.is_some() {
+                    canvas.draw_sprite(cx-7, sy-1, &[
+                        "......R.R......",
+                        "....RRWWWRR....",
+                        "..CCRRRRRRRCC..",
+                        "RRRRRYYYYYRRRRR",
+                        "R.RRRRYYYRRRR.R",
+                        "R.CCRRRRRRRCC.R",
+                        "..RRRRRRRRRRR..",
+                        "...R.Y...Y.R...",
+                        ".....Y...Y.....",
+                    ], &pal);
+                } else if self.is_unknown_ai {
+                    canvas.draw_sprite(cx-5, sy, &[
+                        ".....D.....",
+                        "....DDD....",
+                        "..DDDRDDD..",
+                        ".DDRRRRRDD.",
+                        "DD..DRD..DD",
+                        "D....M....D",
+                        ".....M.....",
+                    ], &pal);
+                } else {
+                    canvas.draw_sprite(cx-5, sy, &[
+                        "....C.C....",
+                        "...CWWWC...",
+                        ".R.CWWWC.R.",
+                        "RRRWWWWWRRR",
+                        "R.RRRRRRR.R",
+                        "..R.Y.Y.R..",
+                        "....Y.Y....",
+                    ], &pal);
+                }
             }
             CombatKind::Personal => {
-                canvas.draw_sprite(cx - 1, 12, &[".R.", "DRD", "D.D"], &[('R', Color::Red), ('D', Color::DarkGrey)]);
+                if self.boss_tag == Some(3) {
+                    canvas.draw_sprite(cx-4, sy-1, &[
+                        "....C....",
+                        "...CYC...",
+                        "....C....",
+                        "..RRRRR..",
+                        ".RDRRRDR.",
+                        "RRRRWRRRR",
+                        "RRRRRRRRR",
+                        ".RRRRRRR.",
+                        ".RRRRRRR.",
+                        "RRRR.RRRR",
+                        "RRR...RRR",
+                    ], &pal);
+                } else if en_low.contains("фантом") || en_low.contains("phantom") {
+                    canvas.draw_sprite(cx-3, sy, &[
+                        "..CCC..",
+                        ".CMMMC.",
+                        ".CYMYC.",
+                        "..MMM..",
+                        ".CMMMC.",
+                        "CMMMMMC",
+                        ".MMMMM.",
+                        "..MMM..",
+                        "...M...",
+                    ], &pal);
+                } else if en_low.contains("культ") || en_low.contains("сектант") || en_low.contains("cult") || en_low.contains("zealot") {
+                    canvas.draw_sprite(cx-3, sy, &[
+                        "..RRR..",
+                        ".RYYYR.",
+                        ".RRRRR.",
+                        "RRRRRWW",
+                        "RRRRRWW",
+                        ".RRRRR.",
+                        "RRRRRRR",
+                        "RRR.RRR",
+                        "RR...RR",
+                    ], &pal);
+                } else if en_low.contains("синтетик") || en_low.contains("кибер") || en_low.contains("synthetic") || en_low.contains("cyber") {
+                    canvas.draw_sprite(cx-3, sy, &[
+                        "..WWW..",
+                        ".WRRRW.",
+                        ".WWWWW.",
+                        "WWWCWWW",
+                        "WWWCWWW",
+                        ".WWWWW.",
+                        ".WW.WW.",
+                        ".WW.WW.",
+                        "DD...DD",
+                    ], &pal);
+                } else {
+                    canvas.draw_sprite(cx-3, sy, &[
+                        "..DDD..",
+                        ".DCCCD.",
+                        ".DDDDD.",
+                        "CCDDDYY",
+                        "CCDDDYY",
+                        ".DDDDD.",
+                        ".DD.DD.",
+                        ".DD.DD.",
+                        "GG...GG",
+                    ], &[('D',Color::DarkGrey),('C',crate::palette::slot_color(6)),('Y',crate::palette::slot_color(4)),('G',Color::Grey)]);
+                }
             }
             CombatKind::Rover => {
-                canvas.draw_sprite(cx - 2, 12, &[".RR.", "RYYR", "G..G"], &[('R', Color::Red), ('Y', Color::DarkYellow), ('G', Color::DarkGrey)]);
+                if en_low.contains("турель") || en_low.contains("turret") {
+                    canvas.draw_sprite(cx-4, sy, &[
+                        "..CC.CC..",
+                        "..CC.CC..",
+                        ".DDDDDDD.",
+                        "DDRRRRRDD",
+                        ".DDDDDDD.",
+                        "..DD.DD..",
+                        "DDDD.DDDD",
+                    ], &pal);
+                } else if en_low.contains("культ") || en_low.contains("мародер") || en_low.contains("cult") || en_low.contains("marauder") {
+                    canvas.draw_sprite(cx-4, sy, &[
+                        "...YYY...",
+                        "..RRRRR..",
+                        ".RRYRYRR.",
+                        "RRRRRRRRR",
+                        "DDRRRRRDD",
+                        "DD.DDD.DD",
+                        "DD.....DD",
+                    ], &pal);
+                } else {
+                    canvas.draw_sprite(cx-4, sy, &[
+                        "....C....",
+                        "..WWCWW..",
+                        ".WWRRRWW.",
+                        "CWWWWWWWC",
+                        ".WW.W.WW.",
+                        "WW..W..WW",
+                        "DD.....DD",
+                    ], &pal);
+                }
+            }
+        }
+
+        if psi { canvas.draw_glow(cx, sy+3, 7, 0.65, 1.5); }
+        else if hit {
+            let bc = if crit { crate::palette::slot_color(4) } else { crate::palette::slot_color(6) };
+            for step in 0..5 {
+                canvas.set_pixel(cx-3, sy+5+step, bc);
+                canvas.set_pixel(cx+3, sy+5+step, bc);
+                if crit { canvas.set_pixel(cx, sy+5+step, crate::palette::slot_color(7)); }
             }
         }
 
         canvas.draw_text(4, 3, &if is_en { format!("Enemy: {}", tr_log(&self.enemy_name, lang)) } else { format!("Противник: {}", self.enemy_name) }, Color::Red);
         canvas.draw_text(4, 4, &if is_en { format!("Hull / HP: {}/{}", self.enemy_hp.max(0), self.enemy_max_hp) } else { format!("Прочность / HP: {}/{}", self.enemy_hp.max(0), self.enemy_max_hp) }, Color::Yellow);
 
-        let (p_hp, p_max, gear_info) = match self.kind {
-            CombatKind::Space => (
-                player.ship.hull,
-                player.ship.max_hull,
-                if is_en { format!("Dmg: {} | Shield: {}", player.ship_gear.weapon_damage(), player.ship_gear.defense()) } else { format!("Урон: {} | Щит: {}", player.ship_gear.weapon_damage(), player.ship_gear.defense()) },
-            ),
-            CombatKind::Personal => (
-                player.hero.health,
-                player.hero.max_health,
-                if is_en { format!("Dmg: {} | Armor: {}", player.hero_gear.total_weapon_damage() + player.hero.strength, player.hero_gear.total_defense()) } else { format!("Урон: {} | Защита: {}", player.hero_gear.total_weapon_damage() + player.hero.strength, player.hero_gear.total_defense()) },
-            ),
-            CombatKind::Rover => (
-                player.ship.rover_charge,
-                100,
-                if is_en { format!("Dmg: {} | Shield: {}", player.rover_gear.damage(), player.rover_gear.defense()) } else { format!("Урон: {} | Щит: {}", player.rover_gear.damage(), player.rover_gear.defense()) },
-            ),
-        };
-        canvas.draw_text(4, 10, &if is_en { format!("Your status: {}/{} ({})", p_hp, p_max, gear_info) } else { format!("Ваше состояние: {}/{} ({})", p_hp, p_max, gear_info) }, Color::Green);
+        let bw = 26usize;
+        let ef = ((bw as f32) * (self.enemy_hp.max(0) as f32 / self.enemy_max_hp.max(1) as f32)).round() as usize;
+        let ec = if self.enemy_hp * 2 > self.enemy_max_hp { crate::palette::slot_color(4) } else { Color::Red };
+        for bx in 0..bw { canvas.set_pixel(4+bx as i32, 10, if bx < ef { ec } else { crate::palette::slot_color(1) }); }
 
+        let (php, pmax, ginfo) = match self.kind {
+            CombatKind::Space => (player.ship.hull, player.ship.max_hull, if is_en { format!("Dmg: {} | Shield: {}", player.ship_gear.weapon_damage(), player.ship_gear.defense()) } else { format!("Урон: {} | Щит: {}", player.ship_gear.weapon_damage(), player.ship_gear.defense()) }),
+            CombatKind::Personal => (player.hero.health, player.hero.max_health, if is_en { format!("Dmg: {} | Armor: {}", player.hero_gear.total_weapon_damage()+player.hero.strength, player.hero_gear.total_defense()) } else { format!("Урон: {} | Защита: {}", player.hero_gear.total_weapon_damage()+player.hero.strength, player.hero_gear.total_defense()) }),
+            CombatKind::Rover => (player.ship.rover_charge, 100, if is_en { format!("Dmg: {} | Shield: {}", player.rover_gear.damage(), player.rover_gear.defense()) } else { format!("Урон: {} | Щит: {}", player.rover_gear.damage(), player.rover_gear.defense()) }),
+        };
+        let pf = ((bw as f32) * (php.max(0) as f32 / pmax.max(1) as f32)).round() as usize;
+        let pc = if php * 5 > pmax * 2 { crate::palette::slot_color(6) } else { Color::Red };
+        for bx in 0..bw { canvas.set_pixel(4+bx as i32, 18, if bx < pf { pc } else { crate::palette::slot_color(1) }); }
+
+        canvas.draw_text(4, 10, &if is_en { format!("Your status: {}/{} ({})", php, pmax, ginfo) } else { format!("Ваше состояние: {}/{} ({})", php, pmax, ginfo) }, Color::Green);
         canvas.draw_text(4, 12, if is_en { "── COMBAT LOG ─────────────────────────────" } else { "── ХОД СРАЖЕНИЯ ───────────────────────────" }, Color::DarkGrey);
-        for (i, line) in self.combat_log.iter().rev().take(4).rev().enumerate() {
-            canvas.draw_text_clipped(4, 13 + i, map_w.saturating_sub(8), &tr_log(line, lang), Color::White);
-        }
+        for (i, line) in self.combat_log.iter().rev().take(4).rev().enumerate() { canvas.draw_text_clipped(4, 13+i, map_w.saturating_sub(8), &tr_log(line, lang), Color::Grey); }
 
         let act3 = match self.kind {
-            CombatKind::Space => {
-                if let (Some(m), cnt) = (player.ship_gear.missile_type, player.ship_gear.missile_count) {
-                    if cnt > 0 {
-                        if is_en { format!("[3] Fire: {} (dmg {}, left {}/3)", m.stats_lang(lang).0, m.stats_lang(lang).1, cnt) } else { format!("[3] Пуск: {} (урон {}, ост. {}/3)", m.stats().0, m.stats().1, cnt) }
-                    } else {
-                        if is_en { "[3] Evasive maneuver (no missiles left)".to_string() } else { "[3] Противозенитный маневр (ракеты кончились)".to_string() }
-                    }
-                } else {
-                    if is_en { "[3] Evasive maneuver (-60% damage)" } else { "[3] Противозенитный маневр (-60% урона)" }.to_string()
-                }
-            }
-            CombatKind::Personal => {
-                if player.hero.aug_mode == AugMode::PsiCrystals {
-                    if is_en { "[3] Psi-pulse (Psi dmg piercing armor)".to_string() } else { "[3] Пси-импульс (урон от Пси сквозь броню)".to_string() }
-                } else {
-                    if is_en { "[3] Take cover / raise shield (-60% damage)".to_string() } else { "[3] Глухая оборона щитом/укрытием (-60% урона)".to_string() }
-                }
-            }
-            CombatKind::Rover => if is_en { "[3] Weapon overcharge (+40% dmg, -5% battery)".to_string() } else { "[3] Форсаж орудия (+40% урона, -5% заряда батареи)".to_string() },
+            CombatKind::Space => if let (Some(m), cnt) = (player.ship_gear.missile_type, player.ship_gear.missile_count) { if cnt > 0 { if is_en { format!("[3] Fire: {} (dmg {}, left {}/3)", m.stats_lang(lang).0, m.stats_lang(lang).1, cnt) } else { format!("[3] Пуск: {} (урон {}, ост. {}/3)", m.stats().0, m.stats().1, cnt) } } else if is_en { "[3] Evasive maneuver (no missiles left)".into() } else { "[3] Противозенитный маневр (ракеты кончились)".into() } } else if is_en { "[3] Evasive maneuver (-60% damage)".into() } else { "[3] Противозенитный маневр (-60% урона)".into() },
+            CombatKind::Personal => if player.hero.aug_mode == AugMode::PsiCrystals { if is_en { "[3] Psi-pulse (Psi dmg piercing armor)".into() } else { "[3] Пси-импульс (урон от Пси сквозь броню)".into() } } else if is_en { "[3] Take cover / raise shield (-60% damage)".into() } else { "[3] Глухая оборона щитом/укрытием (-60% урона)".into() },
+            CombatKind::Rover => if is_en { "[3] Weapon overcharge (+40% dmg, -5% battery)".into() } else { "[3] Форсаж орудия (+40% урона, -5% заряда батареи)".into() },
         };
-
         canvas.draw_text(4, map_h.saturating_sub(8), if is_en { "[1] Standard volley / shot" } else { "[1] Стандартный залп / выстрел" }, Color::Cyan);
         canvas.draw_text(4, map_h.saturating_sub(6), if is_en { "[2] Aimed attack (high damage, miss risk)" } else { "[2] Прицельная атака (высокий урон, риск промаха)" }, Color::Yellow);
         canvas.draw_text(4, map_h.saturating_sub(4), &act3, Color::Magenta);

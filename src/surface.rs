@@ -134,14 +134,33 @@ impl SurfacePlan {
     }
 
     pub fn draw(&self, canvas: &mut Canvas, map_w: usize, map_h: usize) {
+        // 1. Лёгкая текстура грунта (еле заметные точки рельефа, не мешающие объектам)
+        let mut ground_rng = SeedRng::new(self.planet_idx as u64 ^ 0x9E37_79B9);
+        for _ in 0..45 {
+            let gx = ground_rng.range(2, map_w.saturating_sub(3) as i32) as usize;
+            let gy = ground_rng.range(2, map_h.saturating_sub(3) as i32) as usize;
+            canvas.draw_text(gx, gy, "·", Color::DarkGrey);
+        }
+
+        // 2. Корабль
         let ship_sprite = [".W.", "CWC", "R.R"];
-        let ship_palette = [('W', Color::White), ('C', Color::Cyan), ('R', Color::DarkRed)];
+        let ship_palette = [('W', Color::Grey), ('C', Color::DarkCyan), ('R', Color::DarkRed)];
         canvas.draw_sprite(self.ship_x as i32 - 1, (self.ship_y * 2) as i32 - 1, &ship_sprite, &ship_palette);
 
+        // 3. Объекты на поверхности + мягкий маячок только у руин и целей контрактов
         for obj in &self.objects {
             if obj.collected {
                 continue;
             }
+            if matches!(
+                obj.kind,
+                SurfaceObjectKind::AncientRuin
+                    | SurfaceObjectKind::SurveyPoint
+                    | SurfaceObjectKind::SalvageCrate
+            ) {
+                canvas.draw_glow(obj.x as i32, (obj.y * 2) as i32, 2, 0.55, 1.5);
+            }
+
             let (ch, col) = match obj.kind {
                 SurfaceObjectKind::FuelCrystal => ("♦", Color::Yellow),
                 SurfaceObjectKind::RareOre => ("*", Color::Cyan),
@@ -154,11 +173,16 @@ impl SurfacePlan {
             canvas.draw_text(obj.x, obj.y, ch, col);
         }
 
+        // 4. Вездеход
         let rover_sprite = ["CY", "GG"];
-        let rover_palette = [('C', Color::Cyan), ('Y', Color::Yellow), ('G', Color::DarkGrey)];
+        let rover_palette = [('C', Color::DarkCyan), ('Y', Color::DarkYellow), ('G', Color::DarkGrey)];
         canvas.draw_sprite(self.rx as i32, (self.ry * 2) as i32, &rover_sprite, &rover_palette);
 
-        let title = if self.planet_name.is_ascii() { format!("SURFACE: {} | Richness: {}/5", self.planet_name, self.fuel_richness) } else { format!("ПОВЕРХНОСТЬ: {} | Залежи: {}/5", self.planet_name, self.fuel_richness) };
+        let title = if self.planet_name.is_ascii() {
+            format!("SURFACE: {} | Richness: {}/5", self.planet_name, self.fuel_richness)
+        } else {
+            format!("ПОВЕРХНОСТЬ: {} | Залежи: {}/5", self.planet_name, self.fuel_richness)
+        };
         canvas.draw_box(0, 0, map_w, map_h, &title, Color::DarkYellow);
     }
 

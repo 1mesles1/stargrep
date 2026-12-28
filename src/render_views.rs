@@ -24,45 +24,117 @@ pub fn draw_system_view(
     let map_pix_h = (map_h * 2) as i32;
     let sys = &galaxy.systems[player.ship.system_id];
 
+    // 2. Фоновые звёзды разной яркости
     let mut star_rng = SeedRng::from_parts(galaxy.seed, sys.id, 99);
-    for _ in 0..25 {
-        canvas.set_pixel(star_rng.range(2, map_pix_w - 3), star_rng.range(4, map_pix_h - 4), Color::DarkGrey);
+    for i in 0..38 {
+        let sx = star_rng.range(2, map_pix_w - 3);
+        let sy = star_rng.range(4, map_pix_h - 4);
+        let brightness = if i % 6 == 0 {
+            0.85
+        } else if i % 3 == 0 {
+            0.55
+        } else {
+            0.32
+        };
+        canvas.set_pixel_lit(sx, sy, brightness);
     }
 
-    // Звезда с короткими лучами (выступ на 1 клетку)
+    // 3. Звезда в центре с многослойным свечением и короной
     let star_x = map_pix_w / 2;
     let star_y = map_pix_h / 2;
-    canvas.fill_circle(star_x, star_y, 5, sys.star_color);
-    canvas.set_pixel(star_x - 6, star_y, sys.star_color);
-    canvas.set_pixel(star_x + 6, star_y, sys.star_color);
-    canvas.set_pixel(star_x, star_y - 6, sys.star_color);
-    canvas.set_pixel(star_x, star_y + 6, sys.star_color);
-    for d in 4..=5 {
-        canvas.set_pixel(star_x - d, star_y - d, sys.star_color);
-        canvas.set_pixel(star_x + d, star_y - d, sys.star_color);
-        canvas.set_pixel(star_x - d, star_y + d, sys.star_color);
-        canvas.set_pixel(star_x + d, star_y + d, sys.star_color);
+    canvas.draw_glow(star_x, star_y, 9, 0.98, 1.45);
+    canvas.fill_circle(star_x, star_y, 3, sys.star_color);
+    canvas.fill_circle(star_x, star_y, 2, Color::Grey);
+
+    // Тонкие лучи короны
+    for d in 4..=8 {
+        let fade = 1.0 - ((d - 4) as f32 / 5.0);
+        canvas.set_pixel_lit(star_x - d, star_y, fade * 0.75);
+        canvas.set_pixel_lit(star_x + d, star_y, fade * 0.75);
+        canvas.set_pixel_lit(star_x, star_y - d, fade * 0.75);
+        canvas.set_pixel_lit(star_x, star_y + d, fade * 0.75);
     }
 
-    // Планеты — ровные квадраты прежнего размера
+    // 4. Аккуратные цельные планеты (адаптировано под 8-цветную палитру TTY)
     for p in &sys.planets {
         let (px, py) = planet_screen_pos(p.orbit_radius, p.angle_deg, star_x, star_y);
         let is_col = player.race_quests.colony == Some((sys.id, p.id));
-        let half = if p.inhabited || is_col { 2 } else { 1 };
-        for dy in -half..=half {
-            for dx in -half..=half {
-                canvas.set_pixel(px + dx, py + dy, p.color);
+        let r: i32 = if p.inhabited || is_col { 3 } else { 2 };
+
+        let to_star_x = (star_x - px) as f32;
+        let to_star_y = (star_y - py) as f32;
+        let len = (to_star_x * to_star_x + to_star_y * to_star_y).sqrt().max(1.0);
+        let nx = to_star_x / len;
+        let ny = to_star_y / len;
+
+        // Подбираем чистый контрастный цвет из нашей 8-цветной палитры
+        let body_col = if is_col || p.inhabited {
+            crate::palette::slot_color(6) // Яркий циан для обитаемых планет и колоний
+        } else if p.id % 3 == 0 {
+            crate::palette::slot_color(4) // Золотистый для газовых/пустынных
+        } else if p.id % 3 == 1 {
+            crate::palette::slot_color(5) // Глубокий морской для ледяных/водных
+        } else {
+            crate::palette::slot_color(7) // Светлый для каменных
+        };
+        let shadow_col = crate::palette::slot_color(1); // Глубокий тёмно-синий для тени (не светло-серый!)
+        let highlight_col = crate::palette::slot_color(7); // Яркий блик
+
+        // Задняя часть кольца
+        let has_ring = r >= 3 && (p.id % 2 == 1);
+        if has_ring {
+            for rx in -(r + 3)..=(r + 3) {
+                if rx.abs() > r {
+                    let ry = rx / 3;
+                    canvas.set_pixel(px + rx, py + ry, shadow_col);
+                }
+            }
+        }
+
+        // Цельный круглый диск планеты
+        let r_f = r as f32 + 0.25;
+        for dy in -r..=r {
+            for dx in -(r + 1)..=(r + 1) {
+                let adj_x = (dx as f32) * 0.85;
+                let dist = (adj_x * adj_x + (dy as f32) * (dy as f32)).sqrt();
+                if dist > r_f {
+                    continue;
+                }
+
+                let dot = (adj_x * nx + (dy as f32) * ny) / r_f;
+                let col = if dot > 0.65 && body_col != highlight_col {
+                    highlight_col
+                } else if dot > -0.35 {
+                    body_col
+                } else {
+                    shadow_col
+                };
+                canvas.set_pixel(px + dx, py + dy, col);
+            }
+        }
+
+        // Передняя тонкая линия кольца
+        if has_ring {
+            for rx in -(r + 2)..=(r + 2) {
+                let ry = rx / 3;
+                canvas.set_pixel(px + rx, py + ry, highlight_col);
             }
         }
         let lx = (px as usize).saturating_sub(4);
         let ly = ((py / 2) as usize).saturating_sub(2);
-        let tag = if is_col { if lang == Lang::En { format!("{} [Colony]", p.name) } else { format!("{} [Колония]", p.name) } } else if p.inhabited { if lang == Lang::En { format!("{} [City]", p.name) } else { format!("{} [Город]", p.name) } } else { p.name.clone() };
-        canvas.draw_text_clipped(lx, ly, map_w.saturating_sub(lx + 1), &tag, p.color);
+        let tag = if is_col {
+            if lang == Lang::En { format!("{} [Colony]", p.name) } else { format!("{} [Колония]", p.name) }
+        } else if p.inhabited {
+            if lang == Lang::En { format!("{} [City]", p.name) } else { format!("{} [Город]", p.name) }
+        } else {
+            p.name.clone()
+        };
+        let draw_x = if px < star_x { (px as usize).saturating_sub(tag.chars().count().saturating_sub(1)) } else { lx };
+        canvas.draw_text_clipped(draw_x, ly, map_w.saturating_sub(draw_x + 1), &tag, body_col);
     }
 
-    // Компактный корабль 3x3
     let ship_sprite = [".W.", "CWC", "R.R"];
-    let ship_palette = [('W', Color::White), ('C', Color::Cyan), ('R', Color::DarkRed)];
+    let ship_palette = [('W', Color::Grey), ('C', Color::DarkCyan), ('R', Color::DarkRed)];
     canvas.draw_sprite(player.ship.x - 1, player.ship.y - 1, &ship_sprite, &ship_palette);
 
     let sys_race = if sys.race == Race::AncientAI && !player.main_quest.ai_revealed {
@@ -70,7 +142,18 @@ pub fn draw_system_view(
     } else {
         sys.race.name_lang(lang)
     };
-    canvas.draw_box(0, 0, map_w, map_h, &if lang == Lang::En { format!("SYSTEM: {} ({})", sys.name, sys_race) } else { format!("СИСТЕМА: {} ({})", sys.name, sys_race) }, sys.race.color());
+    canvas.draw_box(
+        0,
+        0,
+        map_w,
+        map_h,
+        &if lang == Lang::En {
+            format!("SYSTEM: {} ({})", sys.name, sys_race)
+        } else {
+            format!("СИСТЕМА: {} ({})", sys.name, sys_race)
+        },
+        sys.race.color(),
+    );
 }
 
 pub fn galaxy_star_pos(gx: i32, gy: i32, map_pix_w: i32, map_pix_h: i32) -> (i32, i32) {
@@ -111,7 +194,15 @@ pub fn system_matches_query(s: &crate::world::StarSystem, query: &str, citadel_u
     if q.is_empty() {
         return false;
     }
-    if s.is_citadel && citadel_unlocked && (q == "горизонт-0" || q == "horizon-0" || q == "горизонт" || q == "horizon" || q == "колыбель" || q == "cradle") {
+    if s.is_citadel
+        && citadel_unlocked
+        && (q == "горизонт-0"
+            || q == "horizon-0"
+            || q == "горизонт"
+            || q == "horizon"
+            || q == "колыбель"
+            || q == "cradle")
+    {
         return true;
     }
     if s.name.to_lowercase().contains(&q) {
@@ -119,7 +210,6 @@ pub fn system_matches_query(s: &crate::world::StarSystem, query: &str, citadel_u
     }
     s.planets.iter().any(|p| p.name.to_lowercase().contains(&q))
 }
-
 pub fn draw_galaxy_view(
     canvas: &mut Canvas,
     map_w: usize,
@@ -139,6 +229,15 @@ pub fn draw_galaxy_view(
     let locked = find_nearest_system(cursor_x, cursor_y, map_pix_w, map_pix_h, galaxy, unlocked);
     let has_query = !search_query.trim().is_empty();
 
+    // Подсветка выбранной и текущей систем мягким свечением
+    if let Some(idx) = locked {
+        let sel = &galaxy.systems[idx];
+        let (sx, sy) = galaxy_star_pos(sel.gx, sel.gy, map_pix_w, map_pix_h);
+        canvas.draw_glow(sx, sy, 6, 0.72, 1.5);
+    }
+    let (cur_sx, cur_sy) = galaxy_star_pos(cur_sys.gx, cur_sys.gy, map_pix_w, map_pix_h);
+    canvas.draw_glow(cur_sx, cur_sy, 4, 0.55, 1.6);
+
     for (i, s) in galaxy.systems.iter().enumerate() {
         if s.is_citadel && !unlocked {
             continue;
@@ -146,27 +245,31 @@ pub fn draw_galaxy_view(
         let (sx, sy) = galaxy_star_pos(s.gx, s.gy, map_pix_w, map_pix_h);
         let matched = has_query && system_matches_query(s, search_query, unlocked);
 
+        if matched {
+            canvas.draw_glow(sx, sy, 4, 0.75, 1.5);
+        }
+
         let col = if has_query {
-            if matched { Color::Yellow } else { Color::DarkGrey }
+            if matched { Color::DarkYellow } else { Color::DarkRed }
         } else if s.race == Race::AncientAI && !player.main_quest.ai_revealed {
-            Color::DarkGrey
+            Color::DarkRed
         } else {
             s.race.color()
         };
         canvas.set_pixel(sx, sy, col);
 
         if matched {
-            canvas.set_pixel(sx - 1, sy, Color::White);
-            canvas.set_pixel(sx + 1, sy, Color::White);
+            canvas.set_pixel(sx - 1, sy, Color::Grey);
+            canvas.set_pixel(sx + 1, sy, Color::Grey);
         }
 
         if i == player.ship.system_id {
-            canvas.set_pixel(sx - 2, sy, Color::White);
-            canvas.set_pixel(sx + 2, sy, Color::White);
+            canvas.set_pixel(sx - 2, sy, Color::Grey);
+            canvas.set_pixel(sx + 2, sy, Color::Grey);
         }
     }
 
-    let cross_col = if locked.is_some() { Color::Yellow } else { Color::White };
+    let cross_col = if locked.is_some() { Color::DarkYellow } else { Color::Grey };
     canvas.set_pixel(cursor_x - 2, cursor_y, cross_col);
     canvas.set_pixel(cursor_x - 1, cursor_y, cross_col);
     canvas.set_pixel(cursor_x + 1, cursor_y, cross_col);
@@ -182,7 +285,7 @@ pub fn draw_galaxy_view(
         let dist = (((sel.gx - cur_sys.gx).pow(2) + (sel.gy - cur_sys.gy).pow(2)) as f32).sqrt() as i32;
         let fuel_cost = if idx == player.ship.system_id { 0 } else { ((dist * 200) / 325).max(10) };
         let inh_count = sel.planets.iter().filter(|p| p.inhabited).count();
-        let sel_race = if sel.race == Race::AncientAI && !player.main_quest.ai_revealed {
+        let _sel_race = if sel.race == Race::AncientAI && !player.main_quest.ai_revealed {
             if lang == Lang::En { "Unknown" } else { "Неизвестно" }
         } else {
             sel.race.name()
@@ -190,7 +293,7 @@ pub fn draw_galaxy_view(
 
         let lx = (sx as usize + 2).min(map_w.saturating_sub(18));
         let ly = ((sy / 2) as usize).saturating_sub(1).max(1);
-        canvas.draw_text_clipped(lx, ly, map_w.saturating_sub(lx + 1), &sel.name, Color::Yellow);
+        canvas.draw_text_clipped(lx, ly, map_w.saturating_sub(lx + 1), &sel.name, Color::Grey);
 
         if lang == Lang::En {
             format!("{} | {} ({}) | Planets: {} (city: {}) | Fuel: {}", galaxy.name.to_uppercase(), sel.name, sel.race.name_lang(lang), sel.planets.len(), inh_count, fuel_cost)
@@ -203,18 +306,19 @@ pub fn draw_galaxy_view(
         format!("{} | Наведите крестик или нажмите [/] для поиска", galaxy.name.to_uppercase())
     };
 
-    canvas.draw_box(0, 0, map_w, map_h, &title, Color::Cyan);
+    canvas.draw_box(0, 0, map_w, map_h, &title, Color::DarkCyan);
 
     if search_active || has_query {
         let prompt = if search_active {
             format!(" stargrep: {}_ ", search_query)
+        } else if lang == Lang::En {
+            format!(" stargrep: {} (press [/] or [Esc]) ", search_query)
         } else {
-            if lang == Lang::En { format!(" stargrep: {} (press [/] or [Esc]) ", search_query) } else { format!(" stargrep: {} (нажмите [/] или [Esc]) ", search_query) }
+            format!(" stargrep: {} (нажмите [/] или [Esc]) ", search_query)
         };
-        canvas.draw_text_clipped(2, 1, map_w.saturating_sub(4), &prompt, Color::Yellow);
+        canvas.draw_text_clipped(2, 1, map_w.saturating_sub(4), &prompt, Color::Grey);
     }
 }
-
 
 pub fn draw_city_view(
     canvas: &mut Canvas,
@@ -237,14 +341,14 @@ pub fn draw_city_view(
     for &(rx, ry) in &plan.road_points {
         let in_b = plan.buildings.iter().any(|b| rx >= b.x && rx < b.x + b.w && ry >= b.y && ry < b.y + b.h);
         if !in_b {
-            canvas.draw_text(rx, ry, "·", Color::DarkGrey);
+            canvas.draw_text(rx, ry, "·", Color::DarkRed);
         }
     }
 
     for d in &plan.decors {
         let (ch, col) = match d.kind {
             DecorKind::Tree => ("♣", Color::DarkGreen),
-            DecorKind::Water => ("≈", Color::Blue),
+            DecorKind::Water => ("≈", Color::DarkBlue),
             DecorKind::Rock => ("▲", Color::Grey),
         };
         canvas.draw_text(d.x, d.y, ch, col);
@@ -254,13 +358,24 @@ pub fn draw_city_view(
         let (short, _, col) = b.kind.label_lang(lang);
         canvas.draw_box(b.x, b.y, b.w, b.h, "", col);
         canvas.draw_text_clipped(b.x + 1, b.y + (b.h / 2), b.w.saturating_sub(2), short, col);
-        canvas.draw_text(b.x + b.w / 2, b.y + b.h - 1, "▒", Color::White);
+        canvas.draw_text(b.x + b.w / 2, b.y + b.h - 1, "▒", Color::Grey);
     }
 
-    // Герой — два разноцветных квадратика
-    canvas.set_pixel(px as i32, (py * 2) as i32, Color::Yellow);
-    canvas.set_pixel(px as i32, (py * 2 + 1) as i32, Color::Cyan);
+    // Ореол вокруг героя и сам герой
+    canvas.set_pixel(px as i32, (py * 2) as i32, Color::DarkYellow);
+    canvas.set_pixel(px as i32, (py * 2 + 1) as i32, Color::DarkCyan);
 
-    canvas.draw_box(0, 0, map_w, map_h, &if lang == Lang::En { format!("CITY: {} (Launch only from Spaceport)", planet_name) } else { format!("ГОРОД: {} (Вылет только из Космопорта)", planet_name) }, Color::Green);
+    canvas.draw_box(
+        0,
+        0,
+        map_w,
+        map_h,
+        &if lang == Lang::En {
+            format!("CITY: {} (Launch only from Spaceport)", planet_name)
+        } else {
+            format!("ГОРОД: {} (Вылет только из Космопорта)", planet_name)
+        },
+        Color::DarkCyan,
+    );
 }
 

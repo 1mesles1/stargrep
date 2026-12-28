@@ -11,6 +11,7 @@ mod surface;
 mod ui;
 mod world;
 mod contracts;
+mod palette;
 
 use std::io::stdout;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -72,6 +73,9 @@ fn main() -> std::io::Result<()> {
     enable_raw_mode()?;
     execute!(stdout, EnterAlternateScreen, Hide)?;
 
+    let palette_guard = palette::TtyPaletteGuard::new();
+    let _ = palette_guard.apply(&palette::TtyTheme::DEEP_SPACE);
+    let mut active_theme_id: u8 = 0;
     let (init_cols, init_rows) = size()?;
     let mut canvas = Canvas::new(init_cols as usize, init_rows as usize);
 
@@ -136,6 +140,22 @@ fn main() -> std::io::Result<()> {
             }
         } else {
             let sys = &galaxy.systems[player.ship.system_id];
+            let desired_theme_id: u8 = match &mode {
+                ScreenMode::Surface(_) => 2,
+                ScreenMode::System | ScreenMode::GalaxyMap { .. } => {
+                    if galaxy.systems[player.ship.system_id].is_citadel { 1 } else { 0 }
+                }
+                _ => 0,
+            };
+            if desired_theme_id != active_theme_id {
+                active_theme_id = desired_theme_id;
+                let theme = match active_theme_id {
+                    1 => &palette::TtyTheme::VOID_RIFT,
+                    2 => &palette::TtyTheme::BARREN_ICE,
+                    _ => &palette::TtyTheme::DEEP_SPACE,
+                };
+                let _ = palette_guard.apply(theme);
+            }
             let hint = match &mut mode {
                 ScreenMode::System => {
                     player.ship.x = player.ship.x.clamp(4, map_pix_w - 4);
@@ -662,8 +682,8 @@ fn handle_mode_input(
                     let prev = std::mem::replace(mode, ScreenMode::System);
                     sound::beep(opts.sound_enabled);
                     *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };
-                } else if (player.sys_pirates > 0 || (!player.main_quest.ai_allied && player.sys_ai > 0)) && rng.chance(4) {
-                    let force_ai = if player.main_quest.ai_allied {
+                } else if (player.sys_pirates > 0 || (!player.main_quest.ai_allied && !player.main_quest.completed && player.sys_ai > 0)) && rng.chance(4) {
+                    let force_ai = if player.main_quest.ai_allied || player.main_quest.completed {
                         false
                     } else if player.sys_pirates == 0 {
                         true
@@ -824,7 +844,7 @@ fn handle_mode_input(
                 *mode = ScreenMode::System;
             } else if start_ambush {
                 let seed = (*turn as u64).wrapping_mul(9137) ^ galaxy.seed;
-                let battle = CombatState::new_personal(seed, player.main_quest.ai_revealed, player.main_quest.scenario == StoryScenario::EventHorizon, opts.lang == Lang::En);
+                let battle = CombatState::new_personal(seed, player.main_quest.ai_revealed, player.main_quest.scenario == StoryScenario::EventHorizon, player.main_quest.completed, opts.lang == Lang::En);
                 let prev = std::mem::replace(mode, ScreenMode::System);
                 sound::beep(opts.sound_enabled);
                     *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };
@@ -837,7 +857,7 @@ fn handle_mode_input(
                 }
                 SurfaceStepResult::StartRobotCombat => {
                     let seed = (*turn as u64).wrapping_mul(8831) ^ galaxy.seed;
-                    let battle = CombatState::new_rover(seed, player.main_quest.ai_revealed, player.main_quest.scenario == StoryScenario::EventHorizon, opts.lang == Lang::En);
+                    let battle = CombatState::new_rover(seed, player.main_quest.ai_revealed, player.main_quest.scenario == StoryScenario::EventHorizon, player.main_quest.completed, opts.lang == Lang::En);
                     let prev = std::mem::replace(mode, ScreenMode::System);
                     sound::beep(opts.sound_enabled);
                     *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };
@@ -863,7 +883,7 @@ fn handle_mode_input(
                     if matches!(code, KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right | KeyCode::Char('w' | 'a' | 's' | 'd' | 'ц' | 'ф' | 'ы' | 'в')) {
                         let mut rng = world::SeedRng::new((*turn as u64).wrapping_mul(6151) ^ galaxy.seed);
                         if player.ship.rover_charge > 25 && rng.chance(4) {
-                            let battle = CombatState::new_rover(rng.next_u64(), player.main_quest.ai_revealed, player.main_quest.scenario == StoryScenario::EventHorizon, opts.lang == Lang::En);
+                            let battle = CombatState::new_rover(rng.next_u64(), player.main_quest.ai_revealed, player.main_quest.scenario == StoryScenario::EventHorizon, player.main_quest.completed, opts.lang == Lang::En);
                             let prev = std::mem::replace(mode, ScreenMode::System);
                             sound::beep(opts.sound_enabled);
                     *mode = ScreenMode::Combat { battle, return_to: Box::new(prev) };

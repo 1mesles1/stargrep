@@ -4,6 +4,7 @@ use crossterm::{
     queue,
     style::{Color, Print, ResetColor, SetBackgroundColor, SetForegroundColor},
 };
+use crate::palette;
 
 /// Динамический буфер экрана:
 /// - pixels: сетка width x (height * 2) для графики через символы '▄'
@@ -60,12 +61,67 @@ impl Canvas {
         }
     }
 
+    /// Установить псевдопиксель с дизерингом по яркости (0.0 .. 1.0)
+    pub fn set_pixel_lit(&mut self, x: i32, y: i32, intensity: f32) {
+        let pw = self.pix_width() as i32;
+        let ph = self.pix_height() as i32;
+        if x >= 1 && x < pw - 1 && y >= 2 && y < ph - 2 {
+            let color = palette::dither_light(x as usize, y as usize, intensity);
+            self.pixels[y as usize * self.width + x as usize] = color;
+        }
+    }
+
     /// Нарисовать заполненный круг в псевдопикселях
     pub fn fill_circle(&mut self, cx: i32, cy: i32, r: i32, color: Color) {
         for dy in -r..=r {
             for dx in -r..=r {
                 if dx * dx + dy * dy <= r * r {
                     self.set_pixel(cx + dx, cy + dy, color);
+                }
+            }
+        }
+    }
+
+    /// Мягкое радиальное свечение с дизерингом (для звёзд, двигателей, взрывов, маяков)
+    /// max_intensity: яркость в центре (обычно 0.6 .. 1.0)
+    /// falloff: резкость затухания (1.3 — мягкое свечение, 2.0 — компактное)
+    pub fn draw_glow(&mut self, cx: i32, cy: i32, radius: i32, max_intensity: f32, falloff: f32) {
+        if radius <= 0 {
+            return;
+        }
+        let r_f = radius as f32;
+        for dy in -radius..=radius {
+            for dx in -radius..=radius {
+                let dist = ((dx * dx + dy * dy) as f32).sqrt();
+                if dist <= r_f {
+                    let norm = (1.0 - dist / r_f).max(0.0);
+                    let intensity = norm.powf(falloff) * max_intensity;
+                    if intensity > 0.04 {
+                        self.set_pixel_lit(cx + dx, cy + dy, intensity);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Процедурная фоновая туманность строго внутри окна карты (с отступом от рамок)
+    pub fn draw_nebula(&mut self, map_w: usize, map_h: usize, seed: u64, max_intensity: f32) {
+        let max_x = map_w.saturating_sub(1).min(self.pix_width());
+        let max_y = (map_h * 2).saturating_sub(2).min(self.pix_height());
+        let s1 = ((seed & 0xFF) as f32) * 0.05;
+        let s2 = (((seed >> 8) & 0xFF) as f32) * 0.05;
+
+        for y in 2..max_y {
+            for x in 1..max_x {
+                let fx = (x as f32) * 0.04 + s1;
+                let fy = (y as f32) * 0.04 + s2;
+                let cloud = ((fx + fy * 0.7).sin() * (fy - fx * 0.5).cos()) * 0.5 + 0.5;
+                // Детерминированный шум по координатам, убирающий полосы дизеринга
+                let hash = ((x as u64).wrapping_mul(374761393) ^ (y as u64).wrapping_mul(668265263) ^ seed) & 0xFF;
+                let noise = (hash as f32) / 255.0;
+                if cloud > 0.58 && noise < (cloud - 0.58) * max_intensity * 3.0 {
+                    let color = palette::slot_color(1);
+                    self.pixels[y * self.width + x] = color;
                 }
             }
         }
@@ -112,6 +168,7 @@ impl Canvas {
             self.text[cy * self.width + x] = Some((ch, color));
         }
     }
+
     /// Вывести текст с переносом по словам (возвращает количество занятых строк)
     pub fn draw_text_wrapped(&mut self, cx: usize, cy: usize, max_w: usize, text: &str, color: Color) -> usize {
         if max_w == 0 || cy >= self.height {
@@ -146,7 +203,6 @@ impl Canvas {
         }
         lines_used
     }
-
 
     /// Нарисовать рамку в символьных координатах
     pub fn draw_box(&mut self, x: usize, y: usize, w: usize, h: usize, title: &str, color: Color) {
